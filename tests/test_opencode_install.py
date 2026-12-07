@@ -31,12 +31,15 @@ class TestOpenCodeInstall(unittest.TestCase):
             self.mod.install(cfg, bin_dir)
 
             oc = json.loads((cfg / "opencode.json").read_text(encoding="utf-8"))
-            self.assertNotIn("cua-driver", oc["mcp"])
             self.assertNotIn("plugin", oc)
             self.assertNotIn("plugins", oc)
             raw_oc = (cfg / "opencode.json").read_text(encoding="utf-8")
             self.assertNotIn("discordance", raw_oc)
             self.assertNotIn("horology", raw_oc)
+            self.assertEqual(
+                oc["mcp"]["cua-driver"]["command"][0],
+                str(bin_dir / "cua-driver-mcp-proxy"),
+            )
             self.assertEqual(
                 oc["mcp"]["playwright"]["command"][0],
                 str(bin_dir / "playwright-mcp-win.sh"),
@@ -45,7 +48,7 @@ class TestOpenCodeInstall(unittest.TestCase):
             self.assertTrue((cfg / "tui.json").is_file())
             self.assertTrue((cfg / "agents" / "Builder.md").is_file())
             self.assertTrue((cfg / "skills" / "spider-agent" / "SKILL.md").is_file())
-            self.assertFalse((bin_dir / "cua-driver-mcp-proxy").exists())
+            self.assertTrue((bin_dir / "cua-driver-mcp-proxy").stat().st_mode & 0o111)
             self.assertTrue((bin_dir / "playwright-mcp-win.sh").stat().st_mode & 0o111)
 
             oc["model"] = "custom/model"

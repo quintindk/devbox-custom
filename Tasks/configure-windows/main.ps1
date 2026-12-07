@@ -12,6 +12,7 @@
 param(
     [string]$SkipExtensions = 'false',
     [string]$SkipNpmTools = 'false',
+    [string]$SkipCuaDriver = 'false',
     [string]$Force = 'false'
 )
 
@@ -37,6 +38,7 @@ function ConvertTo-Bool {
 
 $DoSkipExtensions = ConvertTo-Bool $SkipExtensions
 $DoSkipNpmTools   = ConvertTo-Bool $SkipNpmTools
+$DoSkipCuaDriver  = ConvertTo-Bool $SkipCuaDriver
 $DoForce          = ConvertTo-Bool $Force
 
 function Write-Info { param([string]$Message) Write-Host "[INFO] $Message" -ForegroundColor Cyan }
@@ -338,6 +340,31 @@ function Install-VSCodeExtensions {
     Write-Ok 'VS Code extension pass complete'
 }
 
+function Install-CuaDriver {
+    if ($DoSkipCuaDriver) {
+        Write-Info 'Skipping Cua Driver (SkipCuaDriver=true)'
+        return
+    }
+    $driverExe = Join-Path $env:LOCALAPPDATA 'Programs\Cua\cua-driver\bin\cua-driver.exe'
+    if ((Test-Path $driverExe) -and (-not $DoForce)) {
+        Write-Ok "Cua Driver already installed at $driverExe"
+        return
+    }
+
+    Write-Info 'Installing Cua Driver via official installer (https://cua.ai/driver/install.ps1)...'
+    $tempScript = Join-Path $env:TEMP ('cua-driver-install-' + [System.Guid]::NewGuid().ToString('N') + '.ps1')
+    try {
+        Invoke-WebRequest -Uri 'https://cua.ai/driver/install.ps1' -OutFile $tempScript -UseBasicParsing
+        & $tempScript -NoConnect -NoTest
+        if (-not (Test-Path $driverExe)) {
+            throw "Cua Driver installer finished but $driverExe was not found."
+        }
+        Write-Ok "Cua Driver installed at $driverExe"
+    } finally {
+        Remove-Item -Path $tempScript -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Set-UbuntuInsightsOptOut {
     $regPath = 'HKCU:\Software\Canonical\Ubuntu'
     if (-not (Test-Path $regPath)) {
@@ -357,6 +384,7 @@ Install-OhMyPoshTheme
 Set-WindowsTerminalConfig -FontFace $fontFace
 Set-PowerShellProfiles
 Install-NpmCodingTools
+Install-CuaDriver
 Install-VSCodeExtensions
 Set-UbuntuInsightsOptOut
 Write-Ok 'Windows user configuration complete'

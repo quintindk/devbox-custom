@@ -8,7 +8,7 @@ keywords:
   - powershell
   - vscode
   - fonts
-command: '.\main.ps1 -SkipExtensions {{skipExtensions}} -SkipNpmTools {{skipNpmTools}} -Force {{force}}'
+command: '.\main.ps1 -SkipExtensions {{skipExtensions}} -SkipNpmTools {{skipNpmTools}} -SkipCuaDriver {{skipCuaDriver}} -Force {{force}}'
 timeout: 30
 rebootRequired: false
 parameters:
@@ -22,11 +22,16 @@ parameters:
     default: false
     required: false
     description: Skip installing global npm CLIs (@opencode/cli@2 and @github/copilot).
+  skipCuaDriver:
+    type: boolean
+    default: false
+    required: false
+    description: Skip installing Cua Driver via https://cua.ai/driver/install.ps1.
   force:
     type: boolean
     default: false
     required: false
-    description: Replace differing existing PowerShell profiles (backing up the originals) and reinstall fonts.
+    description: Replace differing existing PowerShell profiles (backing up the originals) and reinstall fonts and Cua Driver.
 documentation:
   notes: |
     Run in user context (userTasks) after .config/windows-user.dsc.yaml installs Windows Terminal,

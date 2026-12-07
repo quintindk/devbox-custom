@@ -41,6 +41,7 @@ def install(config_dir, bin_dir):
         defaults = json.loads((SOURCE / name).read_text())
         if name == "opencode.json":
             for server, wrapper in (
+                ("cua-driver", "cua-driver-mcp-proxy"),
                 ("playwright", "playwright-mcp-win.sh"),
             ):
                 if server in defaults.get("mcp", {}):

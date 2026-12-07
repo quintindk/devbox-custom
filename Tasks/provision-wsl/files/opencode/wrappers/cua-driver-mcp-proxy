@@ -1,0 +1,376 @@
+#!/usr/bin/env python3
+"""
+cua-driver MCP stdio proxy for OpenCode on WSL2.
+
+Problem
+-------
+cua-driver 0.20.0 generates its JSON Schemas via Rust's `schemars`, which emits
+`"format": "uint32"` and `"format": "uint64"` for integer fields. Neither is a
+valid JSON Schema format. OpenCode's schema validator rejects them with
+`unknown format "uint64"`, spams the TUI with the error, and the tools never
+load.
+
+Affected: the `target` property of click, drag, hotkey, move_cursor, press_key,
+scroll, type_text, and `limit` on list_sessions.
+
+What this does
+--------------
+Sits between OpenCode and the Windows cua-driver binary on stdio, and strips
+non-standard `format` keys from tool schemas on the way back. Everything else
+passes through byte-for-byte. Child stderr is discarded (or sent to a log file
+via CUA_PROXY_LOG) so nothing can corrupt the TUI.
+
+Optional tool filtering
+-----------------------
+cua-driver exposes 57 tools, which is a lot of context. Set CUA_PROXY_TOOLS to a
+comma-separated allowlist to trim it, e.g.
+
+    CUA_PROXY_TOOLS=get_window_state,click,type_text,press_key,hotkey,list_windows,launch_app,verify_state
+
+Unset means all tools.
+
+Problem 2 — invisible element handles
+-------------------------------------
+Cua Driver 0.17+ refuses a bare `element_index`; it wants `element_token` or
+`snapshot_id` alongside. Both are returned in `structuredContent`, but OpenCode
+renders only the text content block, so the agent never sees them and every
+element-indexed action fails with:
+
+    click: bare element_index is not accepted in Cua Driver 0.17;
+           pass element_token or snapshot_id with element_index
+
+This matters well beyond ergonomics. Element-indexed actions route through UIA
+Invoke and therefore work on minimised, hidden and off-desktop windows without
+raising them or moving the cursor. Pixel clicks need a visible on-screen window.
+Losing element addressing forces visible windows and, for accelerators,
+foreground delivery — which on Windows can switch the user's virtual desktop.
+
+This proxy appends the snapshot handle to the text block of any tool result that
+carries one. Token format is deterministic (`<snapshot_id>:<element_index>`), so
+surfacing `snapshot_id` is sufficient.
+
+Remove this proxy once upstream emits valid schemas and OpenCode surfaces
+structuredContent.
+"""
+
+import glob
+import json
+import os
+import stat
+import subprocess
+import sys
+import threading
+
+# Formats defined by JSON Schema / OpenAPI that validators actually accept.
+ALLOWED_FORMATS = {
+    "date-time", "date", "time", "duration",
+    "email", "idn-email", "hostname", "idn-hostname",
+    "ipv4", "ipv6", "uri", "uri-reference", "uri-template",
+    "iri", "iri-reference", "uuid", "regex",
+    "json-pointer", "relative-json-pointer",
+    "byte", "binary", "password",
+    "int32", "int64", "float", "double",
+}
+
+
+def ensure_wsl_interop(c_drive):
+    """Ensure WSL_INTEROP points at a live interop socket (fixes SSH / systemd sessions)."""
+    cmd_exe = os.path.join(c_drive, "Windows/System32/cmd.exe")
+    current = os.environ.get("WSL_INTEROP")
+    candidates = []
+    if current:
+        candidates.append(current)
+    sockets = sorted(
+        glob.glob("/run/WSL/*_interop"),
+        key=lambda p: os.path.getmtime(p) if os.path.exists(p) else 0,
+        reverse=True,
+    )
+    for sock in sockets:
+        if sock not in candidates:
+            candidates.append(sock)
+
+    for sock in candidates:
+        try:
+            if not stat.S_ISSOCK(os.stat(sock).st_mode):
+                continue
+        except OSError:
+            continue
+        probe_env = os.environ.copy()
+        probe_env["WSL_INTEROP"] = sock
+        try:
+            res = subprocess.run(
+                [cmd_exe, "/d", "/c", "echo ok"],
+                cwd=c_drive,
+                env=probe_env,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            if res.returncode == 0:
+                os.environ["WSL_INTEROP"] = sock
+                return
+        except (OSError, subprocess.SubprocessError):
+            continue
+
+
+def resolve_driver():
+    """Use an explicit WSL path, or discover the current Windows user's install."""
+    c_drive = subprocess.run(
+        ["wslpath", "-u", "C:\\"],
+        stdin=subprocess.DEVNULL,
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()
+    if not os.path.isabs(c_drive):
+        raise ValueError("wslpath did not return an absolute C drive path")
+    ensure_wsl_interop(c_drive)
+
+    driver = os.environ.get("CUA_PROXY_DRIVER")
+    if driver is None:
+        local_appdata = subprocess.run(
+            [os.path.join(c_drive, "Windows/System32/cmd.exe"), "/d", "/c", 'echo "%LOCALAPPDATA%"'],
+            cwd=c_drive,
+            stdin=subprocess.DEVNULL,
+            capture_output=True, text=True, check=True,
+        ).stdout.strip()
+        if local_appdata.startswith('"') and local_appdata.endswith('"'):
+            local_appdata = local_appdata[1:-1]
+        if not local_appdata or local_appdata == "%LOCALAPPDATA%":
+            raise ValueError("Windows LOCALAPPDATA is empty or unresolved")
+        root = subprocess.run(
+            ["wslpath", "-u", local_appdata],
+            cwd=c_drive,
+            stdin=subprocess.DEVNULL,
+            capture_output=True, text=True, check=True,
+        ).stdout.strip()
+        if not os.path.isabs(root):
+            raise ValueError("wslpath did not return an absolute LOCALAPPDATA path")
+        driver = os.path.join(root, "Programs/Cua/cua-driver/bin/cua-driver.exe")
+    if not os.path.isfile(driver):
+        raise ValueError(
+            f"driver file not found: {driver!r}; set CUA_PROXY_DRIVER to its WSL path"
+        )
+    return os.path.abspath(driver)
+
+
+def driver_environment():
+    env = os.environ.copy()
+    name = "CUA_DRIVER_RS_TELEMETRY_ENABLED"
+    # Replace flagged/duplicate entries: /u would prevent forwarding to Windows.
+    entries = [
+        entry for entry in env.get("WSLENV", "").split(":")
+        if entry and entry.split("/", 1)[0] != name
+    ]
+    env["WSLENV"] = ":".join([*entries, name])
+    return env
+
+
+def scrub(node):
+    """Recursively delete `format` keys whose value is not a known format."""
+    if isinstance(node, dict):
+        fmt = node.get("format")
+        if isinstance(fmt, str) and fmt not in ALLOWED_FORMATS:
+            del node["format"]
+        for value in node.values():
+            scrub(value)
+    elif isinstance(node, list):
+        for item in node:
+            scrub(item)
+    return node
+
+
+def tool_allowlist():
+    raw = os.environ.get("CUA_PROXY_TOOLS", "").strip()
+    if not raw:
+        return None
+    return {name.strip() for name in raw.split(",") if name.strip()}
+
+
+def surface_snapshot_handle(result):
+    """
+    Make the snapshot handle visible to a client that only renders text.
+
+    Element tokens are `<snapshot_id>:<element_index>`, so exposing snapshot_id
+    is enough for the agent to construct any token it needs.
+    """
+    structured = result.get("structuredContent")
+    if not isinstance(structured, dict):
+        return
+
+    snapshot_id = structured.get("snapshot_id")
+    if not snapshot_id:
+        return
+
+    content = result.get("content")
+    if not isinstance(content, list):
+        return
+
+    elements = structured.get("elements")
+    count = len(elements) if isinstance(elements, list) else 0
+
+    note = (
+        f"\n\nsnapshot_id={snapshot_id} "
+        f"(element_token = \"{snapshot_id}:<element_index>\"; "
+        f"{count} element(s) addressable). "
+        "Element-indexed actions work on minimised/hidden windows and never steal focus."
+    )
+
+    for block in content:
+        if isinstance(block, dict) and block.get("type") == "text":
+            if "snapshot_id=" not in block.get("text", ""):
+                block["text"] = block.get("text", "") + note
+            return
+
+    content.append({"type": "text", "text": note.strip()})
+
+
+def surface_clipboard_text(result):
+    """
+    Expose clipboard text to a client that only renders the text block.
+
+    `clipboard_read` returns the actual content in structuredContent.text; the
+    rendered block says only "Clipboard read succeeded". Without this the agent
+    can never see what it just read.
+
+    Gated on CUA_PROXY_CLIPBOARD=0 for callers who would rather clipboard
+    contents stayed out of the transcript.
+    """
+    if os.environ.get("CUA_PROXY_CLIPBOARD", "1") == "0":
+        return
+
+    structured = result.get("structuredContent")
+    if not isinstance(structured, dict):
+        return
+
+    text = structured.get("text")
+    if not isinstance(text, str) or not text:
+        return
+
+    # Only clipboard_read carries this privacy marker.
+    if not structured.get("privacy_sensitive"):
+        return
+
+    content = result.get("content")
+    if not isinstance(content, list):
+        return
+
+    for block in content:
+        if isinstance(block, dict) and block.get("type") == "text":
+            if "--- clipboard text ---" in block.get("text", ""):
+                return
+            block["text"] = (
+                block.get("text", "") + "\n\n--- clipboard text ---\n" + text
+            )
+            return
+
+
+def transform(message):
+    """Sanitise a decoded JSON-RPC message in place. Returns the message."""
+    result = message.get("result")
+    if not isinstance(result, dict):
+        return message
+
+    tools = result.get("tools")
+    if isinstance(tools, list):
+        allow = tool_allowlist()
+        if allow is not None:
+            result["tools"] = [t for t in tools if t.get("name") in allow]
+        scrub(result["tools"])
+
+    # Some servers also describe schemas on resources / prompts.
+    for key in ("resources", "prompts", "resourceTemplates"):
+        if key in result:
+            scrub(result[key])
+
+    # Tool-call results: expose what the text rendering drops.
+    surface_snapshot_handle(result)
+    surface_clipboard_text(result)
+
+    return message
+
+
+def pump_stdin(child):
+    """Forward OpenCode -> driver verbatim."""
+    try:
+        while True:
+            chunk = sys.stdin.buffer.readline()
+            if not chunk:
+                break
+            child.stdin.write(chunk)
+            child.stdin.flush()
+    except (BrokenPipeError, ValueError):
+        pass
+    finally:
+        try:
+            child.stdin.close()
+        except Exception:
+            pass
+
+
+def pump_stdout(child):
+    """Forward driver -> OpenCode, sanitising JSON-RPC frames."""
+    out = sys.stdout.buffer
+    for raw in child.stdout:
+        stripped = raw.strip()
+        if not stripped:
+            continue
+        try:
+            message = json.loads(stripped)
+        except (ValueError, UnicodeDecodeError):
+            # Not JSON — pass through untouched rather than dropping it.
+            out.write(raw)
+            out.flush()
+            continue
+
+        try:
+            message = transform(message)
+        except Exception:
+            # Never let a transform bug break the session.
+            out.write(raw)
+            out.flush()
+            continue
+
+        out.write((json.dumps(message, separators=(",", ":")) + "\n").encode("utf-8"))
+        out.flush()
+
+
+def main():
+    try:
+        driver = resolve_driver()
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        print(f"cua-driver-mcp-proxy: cannot resolve driver: {exc}", file=sys.stderr)
+        sys.exit(1)
+
+    log_path = os.environ.get("CUA_PROXY_LOG")
+    stderr_sink = open(log_path, "ab") if log_path else subprocess.DEVNULL
+
+    args = sys.argv[1:] or ["mcp"]
+
+    child = subprocess.Popen(
+        [driver, *args],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=stderr_sink,
+        bufsize=0,
+        cwd=os.path.dirname(driver),  # use the driver's mount, not a fixed WSL root
+        env=driver_environment(),
+    )
+
+    writer = threading.Thread(target=pump_stdin, args=(child,), daemon=True)
+    writer.start()
+
+    try:
+        pump_stdout(child)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        try:
+            child.terminate()
+        except Exception:
+            pass
+
+    sys.exit(child.wait())
+
+
+if __name__ == "__main__":
+    main()

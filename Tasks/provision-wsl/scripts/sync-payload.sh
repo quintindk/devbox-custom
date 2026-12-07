@@ -29,7 +29,7 @@ fi
 find "$TARGET_DIR" -type f \( \
   -name '*.sh' -o -name '*.py' -o -name '*.lua' -o -name '*.json' \
   -o -name '*.yaml' -o -name '*.yml' -o -name '*.md' -o -name '*.txt' \
-  -o -name 'zshrc' \
+  -o -name 'zshrc' -o -name 'cua-driver-mcp-proxy' \
 \) -exec sed -i 's/\r$//' {} +
 
 chmod +x "$TARGET_DIR"/scripts/*.sh \
