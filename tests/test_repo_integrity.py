@@ -206,8 +206,13 @@ class TestScriptsAndConfigs(unittest.TestCase):
                     self.assertEqual(sc.returncode, 0, sc.stdout + sc.stderr)
 
     def test_json_files_are_valid_utf8_no_bom(self):
-        for path in sorted(REPO_ROOT.rglob("*.json")):
-            with self.subTest(path=str(path.relative_to(REPO_ROOT))):
+        tracked = subprocess.check_output(
+            ["git", "-C", str(REPO_ROOT), "ls-files", "*.json"], text=True
+        ).splitlines()
+        self.assertGreater(len(tracked), 0)
+        for rel in tracked:
+            path = REPO_ROOT / rel
+            with self.subTest(path=rel):
                 raw = path.read_bytes()
                 self.assertFalse(raw.startswith(b"\xef\xbb\xbf"), "JSON file must not contain UTF-8 BOM")
                 json.loads(raw.decode("utf-8"))
@@ -218,13 +223,15 @@ class TestScriptsAndConfigs(unittest.TestCase):
         self.assertEqual(win_theme, wsl_theme)
 
     def test_no_crlf_line_endings_in_repo(self):
-        for path in sorted(REPO_ROOT.rglob("*")):
-            if not path.is_file() or ".git" in path.parts or "__pycache__" in path.parts:
-                continue
-            if path.name in {".env", ".envrc"}:
+        tracked = subprocess.check_output(
+            ["git", "-C", str(REPO_ROOT), "ls-files"], text=True
+        ).splitlines()
+        for rel in tracked:
+            path = REPO_ROOT / rel
+            if not path.is_file():
                 continue
             raw = path.read_bytes()
-            with self.subTest(path=str(path.relative_to(REPO_ROOT))):
+            with self.subTest(path=rel):
                 self.assertNotIn(b"\r\n", raw, "Repository files must use LF endings")
 
     def test_zshrc_has_no_hardcoded_node_version_or_secret_token(self):
