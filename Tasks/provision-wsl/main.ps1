@@ -5,6 +5,7 @@
     Runs in user context (WSL distributions are per-user and cannot be registered under LocalSystem).
     Self-contained inside Tasks/provision-wsl/ so it works both as an attached Dev Center catalog task
     and when invoked directly from a local repository clone.
+    Uses `wsl.exe --exec` with real script files to avoid double-shell expansion across PS 5.1 and PS 7.
 #>
 
 [CmdletBinding()]
@@ -56,11 +57,6 @@ function Assert-ExitCode {
     if ($LASTEXITCODE -ne 0) {
         throw "$StepName failed with exit code $LASTEXITCODE"
     }
-}
-
-function Escape-BashSingleQuote {
-    param([string]$Value)
-    return ($Value -replace "'", "'\\''")
 }
 
 function Convert-ToWslPath {
@@ -159,6 +155,8 @@ if ([string]::IsNullOrWhiteSpace($GitEmail) -and (Get-Command git -ErrorAction S
 $hostnameTarget = ($InstanceName.ToLowerInvariant() -replace '[^a-z0-9-]', '-') -replace '^-+|-+$', ''
 if ([string]::IsNullOrWhiteSpace($hostnameTarget)) { $hostnameTarget = 'wsl-devbox' }
 
+$wslTaskRoot = Convert-ToWslPath $TaskRoot
+
 Write-Section 'WSL2 Unattended Setup'
 Write-Info "Task root:     $TaskRoot"
 Write-Info "Distro:        $Distro (instance: $InstanceName)"
@@ -198,36 +196,7 @@ if ($installed -contains $InstanceName) {
 
 # 3. Bootstrap Linux user, passwordless sudo and /etc/wsl.conf as root (no OOBE prompt)
 Write-Section "Bootstrapping Default User '$Username'"
-$escUser = Escape-BashSingleQuote $Username
-$escHost = Escape-BashSingleQuote $hostnameTarget
-$bootstrapCmd = @"
-set -euo pipefail
-if ! id -u '$escUser' >/dev/null 2>&1; then
-  useradd --create-home --shell /bin/bash --user-group --groups adm,cdrom,sudo,dip,plugdev '$escUser'
-  usermod -p '*' '$escUser'
-fi
-tmp_sudo=`$(mktemp)
-printf '%s ALL=(ALL) NOPASSWD:ALL\n' '$escUser' > "`$tmp_sudo"
-visudo -cf "`$tmp_sudo"
-install -o root -g root -m 0440 "`$tmp_sudo" "/etc/sudoers.d/$escUser"
-rm -f "`$tmp_sudo"
-cat > /etc/wsl.conf <<'WSLCONF'
-[boot]
-systemd=true
-
-[interop]
-enabled=true
-appendWindowsPath=false
-
-[network]
-hostname=$hostnameTarget
-
-[user]
-default=$Username
-WSLCONF
-"@
-$bootstrapCmd = $bootstrapCmd -replace "`r`n", "`n"
-& wsl.exe -d $InstanceName -u root -- bash -c $bootstrapCmd
+& wsl.exe -d $InstanceName -u root --exec /bin/bash "$wslTaskRoot/scripts/bootstrap-root.sh" $Username $hostnameTarget
 Assert-ExitCode 'Bootstrap Linux user and wsl.conf'
 
 & wsl.exe --manage $InstanceName --set-default-user $Username 2>$null | Out-Null
@@ -252,27 +221,30 @@ Write-Section 'Configuring Git Inside WSL'
 $gcmWin = Get-ChildItem -Path 'C:\Program Files\Git\*\bin\git-credential-manager.exe' -ErrorAction SilentlyContinue |
     Select-Object -First 1 -ExpandProperty FullName
 
-$gitCmds = @('git config --global init.defaultBranch main')
+& wsl.exe -d $InstanceName -u $Username --exec /usr/bin/git config --global init.defaultBranch main
+Assert-ExitCode 'git config init.defaultBranch'
+
 if (-not [string]::IsNullOrWhiteSpace($GitName)) {
-    $gitCmds += "git config --global user.name '$(Escape-BashSingleQuote $GitName)'"
+    & wsl.exe -d $InstanceName -u $Username --exec /usr/bin/git config --global user.name $GitName
+    Assert-ExitCode 'git config user.name'
 } else {
     Write-Warn 'GitName not supplied and not found in Windows git config; skipping user.name'
 }
 if (-not [string]::IsNullOrWhiteSpace($GitEmail)) {
-    $gitCmds += "git config --global user.email '$(Escape-BashSingleQuote $GitEmail)'"
+    & wsl.exe -d $InstanceName -u $Username --exec /usr/bin/git config --global user.email $GitEmail
+    Assert-ExitCode 'git config user.email'
 } else {
     Write-Warn 'GitEmail not supplied and not found in Windows git config; skipping user.email'
 }
 if ($gcmWin) {
     $gcmWsl = (Convert-ToWslPath $gcmWin) -replace ' ', '\ '
-    $gitCmds += "git config --global credential.helper '$(Escape-BashSingleQuote $gcmWsl)'"
-    $gitCmds += 'git config --global credential.useHttpPath true'
+    & wsl.exe -d $InstanceName -u $Username --exec /usr/bin/git config --global credential.helper $gcmWsl
+    Assert-ExitCode 'git config credential.helper'
+    & wsl.exe -d $InstanceName -u $Username --exec /usr/bin/git config --global credential.useHttpPath true
+    Assert-ExitCode 'git config credential.useHttpPath'
 } else {
     Write-Warn 'git-credential-manager.exe not found under C:\Program Files\Git; skipping credential.helper'
 }
-
-& wsl.exe -d $InstanceName -u $Username -- bash -c ($gitCmds -join ' && ')
-Assert-ExitCode 'Configure Git inside WSL'
 Write-Ok 'Git configured inside WSL'
 
 # 6. Sync task scripts/ and files/ plus staged Windows CA certs into ~/devbox-custom
@@ -286,24 +258,9 @@ if (-not (Test-Path $effectiveCertDir) -or (@(Get-ChildItem -Path $effectiveCert
     $effectiveCertDir = $tempCertDir
 }
 
-$wslTaskPath = Escape-BashSingleQuote (Convert-ToWslPath $TaskRoot)
-$wslCertPath = Escape-BashSingleQuote (Convert-ToWslPath $effectiveCertDir)
-
+$wslCertDir = Convert-ToWslPath $effectiveCertDir
 try {
-    $syncCmd = @"
-set -euo pipefail
-rm -rf ~/devbox-custom
-mkdir -p ~/devbox-custom/.certs
-cp -r '$wslTaskPath/scripts' ~/devbox-custom/scripts
-cp -r '$wslTaskPath/files' ~/devbox-custom/files
-if [ -d '$wslCertPath' ]; then
-  cp '$wslCertPath'/*.crt ~/devbox-custom/.certs/ 2>/dev/null || true
-fi
-find ~/devbox-custom -type f \( -name '*.sh' -o -name '*.py' -o -name '*.lua' -o -name '*.json' -o -name '*.yaml' -o -name '*.yml' -o -name '*.md' -o -name '*.txt' -o -name 'zshrc' -o -name 'cua-driver-mcp-proxy' \) -exec sed -i 's/\r$//' {} +
-chmod +x ~/devbox-custom/scripts/*.sh ~/devbox-custom/files/opencode/install.py ~/devbox-custom/files/opencode/wrappers/*
-"@
-    $syncCmd = $syncCmd -replace "`r`n", "`n"
-    & wsl.exe -d $InstanceName -u $Username -- bash -c $syncCmd
+    & wsl.exe -d $InstanceName -u $Username --cd '~' --exec /bin/bash "$wslTaskRoot/scripts/sync-payload.sh" $wslTaskRoot $wslCertDir
     Assert-ExitCode 'Sync files into WSL'
     Write-Ok 'Provisioning payload synced to ~/devbox-custom'
 } finally {
@@ -314,9 +271,12 @@ chmod +x ~/devbox-custom/scripts/*.sh ~/devbox-custom/files/opencode/install.py 
 
 # 7. Run Phase 1 inside WSL
 Write-Section 'Running WSL Phase 1 (Base Packages, Homebrew, Zsh)'
-$escWinUser = Escape-BashSingleQuote $env:USERNAME
-$forceArg = if ($DoForceZshrc) { '--force ' } else { '' }
-& wsl.exe -d $InstanceName -u $Username -- bash -c "cd ~/devbox-custom && ./scripts/phase-1.sh ${forceArg}'$escUser' '$escHost' '$escWinUser'"
+$phase1Args = @('-d', $InstanceName, '-u', $Username, '--cd', '~', '--exec', '/bin/bash', './devbox-custom/scripts/phase-1.sh')
+if ($DoForceZshrc) {
+    $phase1Args += '--force'
+}
+$phase1Args += @($Username, $hostnameTarget, $env:USERNAME)
+& wsl.exe @phase1Args
 Assert-ExitCode 'WSL Phase 1 (phase-1.sh)'
 Write-Ok 'WSL Phase 1 complete'
 
@@ -329,7 +289,7 @@ Write-Ok "Restarted $InstanceName"
 
 # 9. Run Phase 2 inside WSL
 Write-Section 'Running WSL Phase 2 (Runtimes, Cloud CLIs, Rust, Neovim, OpenCode)'
-& wsl.exe -d $InstanceName -u $Username -- bash -c "cd ~/devbox-custom && ./scripts/phase-2.sh '$escUser'"
+& wsl.exe -d $InstanceName -u $Username --cd '~' --exec /bin/bash './devbox-custom/scripts/phase-2.sh' $Username
 Assert-ExitCode 'WSL Phase 2 (phase-2.sh)'
 Write-Ok 'WSL Phase 2 complete'
 

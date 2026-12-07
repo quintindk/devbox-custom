@@ -254,6 +254,11 @@ class TestScriptsAndConfigs(unittest.TestCase):
             with self.subTest(path=str(path.relative_to(REPO_ROOT))):
                 self.assertNotRegex(text, r"\bRead-Host\b")
 
+    def test_wsl_invocations_use_exec_not_double_shell(self):
+        text = (TASKS_DIR / "provision-wsl" / "main.ps1").read_text(encoding="utf-8")
+        self.assertNotRegex(text, r"wsl\.exe[^\n]*\s--\s+bash\s+-c")
+        self.assertIn("--exec /bin/bash", text)
+
 
 if __name__ == "__main__":
     unittest.main()
