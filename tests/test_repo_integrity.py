@@ -257,6 +257,7 @@ class TestScriptsAndConfigs(unittest.TestCase):
     def test_wsl_invocations_use_exec_not_double_shell(self):
         text = (TASKS_DIR / "provision-wsl" / "main.ps1").read_text(encoding="utf-8")
         self.assertNotRegex(text, r"wsl\.exe[^\n]*\s--\s+bash\s+-c")
+        self.assertNotIn("./devbox-custom/", text)
         self.assertIn("--exec /bin/bash", text)
 
 

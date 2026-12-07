@@ -260,7 +260,7 @@ if (-not (Test-Path $effectiveCertDir) -or (@(Get-ChildItem -Path $effectiveCert
 
 $wslCertDir = Convert-ToWslPath $effectiveCertDir
 try {
-    & wsl.exe -d $InstanceName -u $Username --cd '~' --exec /bin/bash "$wslTaskRoot/scripts/sync-payload.sh" $wslTaskRoot $wslCertDir
+    & wsl.exe -d $InstanceName -u $Username --exec /bin/bash "$wslTaskRoot/scripts/sync-payload.sh" $wslTaskRoot $wslCertDir
     Assert-ExitCode 'Sync files into WSL'
     Write-Ok 'Provisioning payload synced to ~/devbox-custom'
 } finally {
@@ -269,9 +269,16 @@ try {
     }
 }
 
+$wslUserHome = (& wsl.exe -d $InstanceName -u $Username --exec /usr/bin/printenv HOME)
+Assert-ExitCode 'Resolve WSL user home directory'
+$wslUserHome = ($wslUserHome -replace "`0", '').Trim()
+if ([string]::IsNullOrWhiteSpace($wslUserHome) -or (-not $wslUserHome.StartsWith('/'))) {
+    $wslUserHome = "/home/$Username"
+}
+
 # 7. Run Phase 1 inside WSL
 Write-Section 'Running WSL Phase 1 (Base Packages, Homebrew, Zsh)'
-$phase1Args = @('-d', $InstanceName, '-u', $Username, '--cd', '~', '--exec', '/bin/bash', './devbox-custom/scripts/phase-1.sh')
+$phase1Args = @('-d', $InstanceName, '-u', $Username, '--exec', '/bin/bash', "$wslUserHome/devbox-custom/scripts/phase-1.sh")
 if ($DoForceZshrc) {
     $phase1Args += '--force'
 }
@@ -289,7 +296,7 @@ Write-Ok "Restarted $InstanceName"
 
 # 9. Run Phase 2 inside WSL
 Write-Section 'Running WSL Phase 2 (Runtimes, Cloud CLIs, Rust, Neovim, OpenCode)'
-& wsl.exe -d $InstanceName -u $Username --cd '~' --exec /bin/bash './devbox-custom/scripts/phase-2.sh' $Username
+& wsl.exe -d $InstanceName -u $Username --exec /bin/bash "$wslUserHome/devbox-custom/scripts/phase-2.sh" $Username
 Assert-ExitCode 'WSL Phase 2 (phase-2.sh)'
 Write-Ok 'WSL Phase 2 complete'
 
