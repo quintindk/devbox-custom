@@ -157,7 +157,6 @@ eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
 # Do NOT run 'brew tap jandedobbeleer/oh-my-posh' — the fully qualified formula
 # below avoids auditing the tap's broken cask.
 brew tap getagentseal/codeburn
-# cloudflared is CLI-only here; do not register or start its service.
 brew install \
   go \
   k9s \
@@ -174,8 +173,7 @@ brew install \
   ripgrep \
   sops \
   age \
-  azure-dev \
-  cloudflared
+  azure-dev
 log_success "Homebrew CLI tools installed"
 
 # 7. Zsh plugins (no oh-my-zsh overhead)

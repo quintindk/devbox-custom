@@ -242,6 +242,24 @@ else
   log_info "GitHub CLI already installed"
 fi
 
+# 9b. cloudflared (official Cloudflare APT repository — installs to /usr/bin/cloudflared; no service started)
+log_section "Installing cloudflared"
+if command -v brew >/dev/null 2>&1 && brew list --formula cloudflared >/dev/null 2>&1; then
+  brew uninstall cloudflared
+fi
+if ! dpkg -s cloudflared >/dev/null 2>&1; then
+  sudo mkdir -p --mode=0755 /usr/share/keyrings
+  curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg -o "${TMP_DIR}/cloudflare-main.gpg"
+  sudo install -o root -g root -m 0644 "${TMP_DIR}/cloudflare-main.gpg" /usr/share/keyrings/cloudflare-main.gpg
+  echo 'deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main' \
+    | sudo tee /etc/apt/sources.list.d/cloudflared.list >/dev/null
+  sudo apt-get -qq update
+  sudo apt-get -qq install -y cloudflared
+  log_success "cloudflared installed"
+else
+  log_info "cloudflared already installed"
+fi
+
 # 10. uv, Spider Agent and graphifyy
 log_section "Installing uv, Spider Agent and graphifyy"
 if ! command -v uv >/dev/null 2>&1; then
