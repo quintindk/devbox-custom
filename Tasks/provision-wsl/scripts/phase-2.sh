@@ -260,6 +260,93 @@ else
   log_info "cloudflared already installed"
 fi
 
+# 9c. OpenSSH Server hardened with post-quantum hybrid key exchange
+log_section "Installing and Hardening OpenSSH Server (Post-Quantum)"
+SSH_PORT="${SSH_PORT:-22}"
+if [[ ! "$SSH_PORT" =~ ^[0-9]+$ ]] || (( SSH_PORT < 1 || SSH_PORT > 65535 )); then
+  log_error "Invalid SSH_PORT: $SSH_PORT"
+  exit 1
+fi
+
+if ! dpkg -s openssh-server >/dev/null 2>&1; then
+  sudo apt-get -qq install -y openssh-server
+fi
+
+if ! sudo test -f /etc/ssh/ssh_host_ed25519_key; then
+  sudo ssh-keygen -t ed25519 -N '' -f /etc/ssh/ssh_host_ed25519_key
+fi
+
+# Select only post-quantum hybrid KEX algorithms supported by the installed OpenSSH build
+# (OpenSSH 10+ provides mlkem768x25519-sha256; OpenSSH 9.x provides sntrup761x25519-sha512).
+SUPPORTED_KEX="$(ssh -Q kex)"
+PQ_KEX_LIST=()
+for alg in mlkem768x25519-sha256 sntrup761x25519-sha512 sntrup761x25519-sha512@openssh.com; do
+  if printf '%s\n' "$SUPPORTED_KEX" | grep -qx "$alg"; then
+    PQ_KEX_LIST+=("$alg")
+  fi
+done
+if (( ${#PQ_KEX_LIST[@]} == 0 )); then
+  log_error "Installed OpenSSH ($(ssh -V 2>&1)) does not support any post-quantum hybrid KEX algorithms"
+  exit 1
+fi
+PQ_KEX="$(IFS=,; printf '%s' "${PQ_KEX_LIST[*]}")"
+
+sudo mkdir -p /etc/ssh/sshd_config.d
+sudo install -d -m 0755 /run/sshd
+sudo tee /etc/ssh/sshd_config.d/10-pq-hardening.conf >/dev/null <<EOF
+# Hardened post-quantum OpenSSH Server configuration (managed by devbox-custom).
+Port ${SSH_PORT}
+ListenAddress 127.0.0.1
+ListenAddress ::1
+
+HostKey /etc/ssh/ssh_host_ed25519_key
+
+# Post-quantum hybrid key exchange only (no classical-only fallback)
+KexAlgorithms ${PQ_KEX}
+
+# 256-bit AEAD symmetric ciphers (128-bit post-quantum margin)
+Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com
+MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com
+
+HostKeyAlgorithms ssh-ed25519
+PubkeyAcceptedAlgorithms ssh-ed25519,sk-ssh-ed25519@openssh.com,rsa-sha2-512,rsa-sha2-256
+
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitEmptyPasswords no
+PubkeyAuthentication yes
+AuthenticationMethods publickey
+MaxAuthTries 3
+LoginGraceTime 30
+X11Forwarding no
+AllowAgentForwarding no
+AllowTcpForwarding yes
+AllowUsers ${USERNAME}
+EOF
+sudo chmod 0644 /etc/ssh/sshd_config.d/10-pq-hardening.conf
+
+# Validate sshd configuration before restarting the daemon.
+sudo sshd -t
+
+# Prepare ~/.ssh with strict permissions without pre-authorising any keys.
+install -d -m 0700 "$USER_HOME/.ssh"
+if [[ ! -f "$USER_HOME/.ssh/authorized_keys" ]]; then
+  install -m 0600 /dev/null "$USER_HOME/.ssh/authorized_keys"
+fi
+
+if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
+  # Ubuntu 24.04+ ships ssh.socket by default, which overrides ListenAddress/Port in sshd_config.d.
+  if systemctl list-unit-files ssh.socket >/dev/null 2>&1; then
+    sudo systemctl disable --now ssh.socket >/dev/null 2>&1 || true
+  fi
+  sudo systemctl enable --now ssh.service
+  sudo systemctl restart ssh.service
+  log_success "OpenSSH Server active on 127.0.0.1:${SSH_PORT} with PQ KEX (${PQ_KEX})"
+else
+  log_warn "systemd not active; sshd configured and validated but not started"
+fi
+
 # 10. uv, Spider Agent and graphifyy
 log_section "Installing uv, Spider Agent and graphifyy"
 if ! command -v uv >/dev/null 2>&1; then

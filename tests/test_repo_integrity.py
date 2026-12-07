@@ -260,6 +260,21 @@ class TestScriptsAndConfigs(unittest.TestCase):
         self.assertNotIn("./devbox-custom/", text)
         self.assertIn("--exec /bin/bash", text)
 
+    def test_sshd_post_quantum_hardening_present(self):
+        text = (TASKS_DIR / "provision-wsl" / "scripts" / "phase-2.sh").read_text(encoding="utf-8")
+        for needle in (
+            "openssh-server",
+            "mlkem768x25519-sha256",
+            "sntrup761x25519-sha512",
+            "chacha20-poly1305@openssh.com,aes256-gcm@openssh.com",
+            "PasswordAuthentication no",
+            "PermitRootLogin no",
+            "ListenAddress 127.0.0.1",
+            "sudo sshd -t",
+            "ssh.socket",
+        ):
+            self.assertIn(needle, text)
+
 
 if __name__ == "__main__":
     unittest.main()

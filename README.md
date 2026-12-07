@@ -21,7 +21,7 @@ Every script and DSC unit is idempotent and safe to rerun.
 | `.config/windows-user.dsc.yaml` | User-context WinGet DSC: OS assertion and 9 MSIX, per-user and portable-shim `WinGetPackage` resources. |
 | `Tasks/enable-wsl/` | Custom task (`task.yaml` + `main.ps1`, `rebootRequired: true`): enables WSL2 optional features and exports Windows Root/Intermediate CAs as PEM `.crt` files. |
 | `Tasks/configure-windows/` | Self-contained custom task (`task.yaml` + `main.ps1` + `files/`): MesloLGM Nerd Font, Windows Terminal One Dark, Oh My Posh theme, PowerShell 5.1/7 profiles, global `@opencode/cli@2` + `@github/copilot`, curated VS Code extensions, Ubuntu Insights opt-out. |
-| `Tasks/provision-wsl/` | Self-contained custom task (`task.yaml` + `main.ps1` + `scripts/` + `files/`): `.wslconfig`, unattended Ubuntu 26.04 install, Linux user + `/etc/sudoers.d/<user>` + `/etc/wsl.conf`, sparse VHD, Git + Windows GCM, PEM cert import, Phase 1 + restart + Phase 2 (Homebrew, Zsh, `.NET 10`, Python 3, Azure CLI, draw.io, `kubectl`/`helm`, `nvm` + Node LTS, Rust, `uv`, `spider-agent`, `graphifyy`, `herdr`, PowerShell 7, Neovim, OpenCode safe restore). |
+| `Tasks/provision-wsl/` | Self-contained custom task (`task.yaml` + `main.ps1` + `scripts/` + `files/`): `.wslconfig`, unattended Ubuntu 26.04 install, Linux user + `/etc/sudoers.d/<user>` + `/etc/wsl.conf`, sparse VHD, Git + Windows GCM, PEM cert import, Phase 1 + restart + Phase 2 (Homebrew, Zsh, `.NET 10`, Python 3, Azure CLI, `cloudflared`, hardened post-quantum `sshd`, draw.io, `kubectl`/`helm`, `nvm` + Node LTS, Rust, `uv`, `spider-agent`, `graphifyy`, `herdr`, PowerShell 7, Neovim, OpenCode safe restore). |
 | `tests/` | Offline validation suite for `workload.yaml`, `devbox-catalog.yaml`, `Tasks/*/task.yaml`, `.config/*.dsc.yaml`, PowerShell 5.1/7 AST, ShellCheck and OpenCode restore. |
 
 ## Usage
@@ -78,6 +78,8 @@ If the Dev Box base image does not already have `Microsoft-Windows-Subsystem-Lin
 Credentials and machine-local tokens are never stored in Git:
 
 - Authenticate CLIs inside WSL: `az login`, `gh auth login`, `spider-agent login`
+- Add your SSH public key(s) to `~/.ssh/authorized_keys` (`sshd` listens on `127.0.0.1:22` / `[::1]:22` with key-only auth and post-quantum hybrid KEX `mlkem768x25519-sha256` / `sntrup761x25519-sha512`; verify with `ssh -vv localhost` and check `kex: algorithm:`)
+- Register your Cloudflare Tunnel if needed: `sudo cloudflared service install <token>`
 - Authenticate GitHub Copilot in OpenCode on first launch
 - Export `PLAYWRIGHT_MCP_EXTENSION_TOKEN` in `~/.env.local` if using Playwright MCP with Edge
 - Install `cua-driver.exe` at `%LOCALAPPDATA%\Programs\Cua\cua-driver\bin\cua-driver.exe` (or set `CUA_PROXY_DRIVER`) if using `cua-driver`
