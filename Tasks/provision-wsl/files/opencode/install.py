@@ -23,14 +23,21 @@ def merge_defaults(defaults, current):
 
 
 def install(config_dir, bin_dir):
-    # Validate both documents before writing anything. JSONC needs a real parser.
-    if (config_dir / "config.json").exists():
-        raise ValueError(f"Refusing to shadow existing configuration: {config_dir / 'config.json'}")
+    # Preserve existing JSONC, symlinks or legacy config.json rather than shadowing or failing on reruns.
+    has_legacy_config = (config_dir / "config.json").exists()
     configs = []
     for name in ("opencode.json", "tui.json"):
         destination = config_dir / name
-        if destination.is_symlink() or destination.with_suffix(".jsonc").exists():
-            raise ValueError(f"Refusing to shadow JSONC or replace a symlink: {destination}")
+        if name == "opencode.json" and has_legacy_config:
+            print(f"Preserved legacy configuration (skipping {name}): {config_dir / 'config.json'}")
+            continue
+        if destination.is_symlink():
+            print(f"Preserved existing symlink: {destination}")
+            continue
+        jsonc = destination.with_suffix(".jsonc")
+        if jsonc.exists():
+            print(f"Preserved existing JSONC configuration (skipping {name}): {jsonc}")
+            continue
         defaults = json.loads((SOURCE / name).read_text())
         if name == "opencode.json":
             for server, wrapper in (

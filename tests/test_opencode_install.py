@@ -56,6 +56,34 @@ class TestOpenCodeInstall(unittest.TestCase):
             self.assertEqual(oc_after["model"], "custom/model")
             self.assertEqual((cfg / "AGENTS.md").read_text(encoding="utf-8"), "custom agents")
 
+    def test_rerun_succeeds_when_jsonc_or_symlink_exists(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = root / "config"
+            bin_dir = root / "bin"
+
+            self.mod.install(cfg, bin_dir)
+
+            # Simulate herdr / OpenCode creating tui.jsonc alongside tui.json.
+            tui_jsonc = cfg / "tui.jsonc"
+            tui_jsonc.write_text('{ "theme": "one-dark" }\n', encoding="utf-8")
+            tui_before = (cfg / "tui.json").read_text(encoding="utf-8")
+
+            # Must not raise and must preserve both files untouched.
+            self.mod.install(cfg, bin_dir)
+            self.assertEqual(tui_jsonc.read_text(encoding="utf-8"), '{ "theme": "one-dark" }\n')
+            self.assertEqual((cfg / "tui.json").read_text(encoding="utf-8"), tui_before)
+
+            # Simulate opencode.json as a symlink.
+            target = root / "external-opencode.json"
+            target.write_text('{"model": "linked"}\n', encoding="utf-8")
+            (cfg / "opencode.json").unlink()
+            (cfg / "opencode.json").symlink_to(target)
+
+            self.mod.install(cfg, bin_dir)
+            self.assertTrue((cfg / "opencode.json").is_symlink())
+            self.assertEqual(target.read_text(encoding="utf-8"), '{"model": "linked"}\n')
+
 
 if __name__ == "__main__":
     unittest.main()
