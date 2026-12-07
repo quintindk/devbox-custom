@@ -1,0 +1,220 @@
+$schema: "1.0"
+name: quintin-devbox-windows-wsl
+description: Configure Windows core dev and cloud tooling, Terminal, PowerShell, VS Code and an unattended Ubuntu 26.04 WSL2 environment.
+
+# System-context tasks (require Local Administrator on the Dev Box).
+# Only true machine-wide / MSI / admin installers belong here.
+tasks:
+  - name: ~/powershell
+    displayName: Enable WSL2 optional features and export Windows CA certificates
+    timeout: 900
+    parameters:
+      command: |
+        $ErrorActionPreference = 'Stop'
+        $ProgressPreference = 'SilentlyContinue'
+        foreach ($name in @('Microsoft-Windows-Subsystem-Linux', 'VirtualMachinePlatform')) {
+          $f = Get-WindowsOptionalFeature -Online -FeatureName $name
+          if ($f.State -ne 'Enabled' -and $f.State -ne 'EnablePending') {
+            Enable-WindowsOptionalFeature -Online -FeatureName $name -All -NoRestart | Out-Null
+          }
+        }
+        $certDir = 'C:\ProgramData\DevBoxCustom\certs'
+        New-Item -ItemType Directory -Path $certDir -Force | Out-Null
+        Get-ChildItem -Path $certDir -Filter '*.crt' -ErrorAction SilentlyContinue | Remove-Item -Force
+        $certs = @()
+        $certs += Get-ChildItem -Path 'Cert:\LocalMachine\Root' -ErrorAction SilentlyContinue
+        $certs += Get-ChildItem -Path 'Cert:\LocalMachine\CA' -ErrorAction SilentlyContinue | Where-Object { $_.Subject -ne $_.Issuer }
+        $utf8 = New-Object System.Text.UTF8Encoding($false)
+        $seen = @{}
+        foreach ($c in $certs) {
+          if (-not $c.Thumbprint -or $seen.ContainsKey($c.Thumbprint)) { continue }
+          $seen[$c.Thumbprint] = $true
+          $b64 = [System.Convert]::ToBase64String($c.RawData, [System.Base64FormattingOptions]::InsertLineBreaks)
+          $pem = '-----BEGIN CERTIFICATE-----' + [char]10 + $b64 + [char]10 + '-----END CERTIFICATE-----' + [char]10
+          [System.IO.File]::WriteAllText((Join-Path $certDir ($c.Thumbprint + '.crt')), $pem, $utf8)
+        }
+
+  - name: ~/winget
+    displayName: Install Git for Windows
+    parameters:
+      package: Git.Git
+
+  - name: ~/winget
+    displayName: Install GitHub CLI
+    parameters:
+      package: GitHub.cli
+
+  - name: ~/winget
+    displayName: Install Azure CLI
+    parameters:
+      package: Microsoft.AzureCLI
+
+  - name: ~/winget
+    displayName: Install Azure Developer CLI (azd)
+    parameters:
+      package: Microsoft.Azd
+
+  - name: ~/winget
+    displayName: Install Azure Storage Explorer
+    parameters:
+      package: Microsoft.Azure.StorageExplorer
+
+  - name: ~/winget
+    displayName: Install Docker Desktop
+    timeout: 1800
+    parameters:
+      package: Docker.DockerDesktop
+
+  - name: ~/winget
+    displayName: Install Node.js LTS
+    parameters:
+      package: OpenJS.NodeJS.LTS
+
+  - name: ~/winget
+    displayName: Install .NET 10 SDK
+    parameters:
+      package: Microsoft.DotNet.SDK.10
+
+  - name: ~/winget
+    displayName: Install Python Launcher
+    parameters:
+      package: Python.Launcher
+
+  - name: ~/winget
+    displayName: Install 7-Zip
+    parameters:
+      package: 7zip.7zip
+
+  - name: ~/winget
+    displayName: Install Pandoc
+    parameters:
+      package: JohnMacFarlane.Pandoc
+
+  - name: ~/winget
+    displayName: Install GnuWin32 Grep
+    parameters:
+      package: GnuWin32.Grep
+
+  - name: ~/winget
+    displayName: Install GnuWin32 Make
+    parameters:
+      package: GnuWin32.Make
+
+  - name: ~/winget
+    displayName: Install draw.io Desktop
+    parameters:
+      package: JGraph.Draw
+
+# User-context tasks (run as the signed-in user).
+# MSIX/AppX packages, user-scoped installers, portable WinGet shims and WSL distros belong here.
+userTasks:
+  - name: ~/winget
+    displayName: Install PowerShell 7
+    parameters:
+      package: Microsoft.PowerShell
+
+  - name: ~/winget
+    displayName: Install Windows Terminal
+    parameters:
+      package: Microsoft.WindowsTerminal
+
+  - name: ~/winget
+    displayName: Install Windows Subsystem for Linux
+    parameters:
+      package: Microsoft.WSL
+
+  - name: ~/winget
+    displayName: Install Oh My Posh
+    parameters:
+      package: JanDeDobbeleer.OhMyPosh
+
+  - name: ~/winget
+    displayName: Install Visual Studio Code
+    parameters:
+      package: Microsoft.VisualStudioCode
+
+  - name: ~/winget
+    displayName: Install Python 3.12
+    parameters:
+      package: Python.Python.3.12
+
+  - name: ~/winget
+    displayName: Install PowerToys
+    parameters:
+      package: Microsoft.PowerToys
+
+  - name: ~/winget
+    displayName: Install GitHub Copilot CLI
+    parameters:
+      package: GitHub.Copilot
+
+  - name: ~/winget
+    displayName: Install Sysinternals PsTools
+    parameters:
+      package: Microsoft.Sysinternals.PsTools
+
+  - name: ~/powershell
+    displayName: Configure Windows Terminal, Nerd Font, PowerShell profiles, npm CLIs and VS Code extensions
+    timeout: 1800
+    parameters:
+      command: |
+        $ErrorActionPreference = 'Stop'
+        $ProgressPreference = 'SilentlyContinue'
+        $repoUrl = 'https://github.com/quintindk/devbox-custom.git'
+        $defaultClone = 'C:\Workspaces\devbox-custom'
+        $candidates = @(
+          $PWD.Path,
+          $defaultClone,
+          (Join-Path $env:USERPROFILE 'devbox-custom'),
+          (Join-Path $env:USERPROFILE 'source\repos\devbox-custom'),
+          (Join-Path $env:USERPROFILE 'play\devbox-custom')
+        )
+        $repo = $null
+        foreach ($c in $candidates) {
+          if ($c -and (Test-Path (Join-Path $c 'scripts\windows\configure-windows.ps1'))) {
+            $repo = $c
+            break
+          }
+        }
+        if (-not $repo) {
+          $env:Path = [System.Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path', 'User')
+          $parent = Split-Path -Parent $defaultClone
+          New-Item -ItemType Directory -Path $parent -Force | Out-Null
+          git clone $repoUrl $defaultClone
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to clone devbox-custom repository.' }
+          $repo = $defaultClone
+        }
+        & (Join-Path $repo 'scripts\windows\configure-windows.ps1') -RepoRoot $repo
+
+  - name: ~/powershell
+    displayName: Provision Ubuntu 26.04 WSL2 and full Linux development environment
+    timeout: 3600
+    parameters:
+      command: |
+        $ErrorActionPreference = 'Stop'
+        $ProgressPreference = 'SilentlyContinue'
+        $repoUrl = 'https://github.com/quintindk/devbox-custom.git'
+        $defaultClone = 'C:\Workspaces\devbox-custom'
+        $candidates = @(
+          $PWD.Path,
+          $defaultClone,
+          (Join-Path $env:USERPROFILE 'devbox-custom'),
+          (Join-Path $env:USERPROFILE 'source\repos\devbox-custom'),
+          (Join-Path $env:USERPROFILE 'play\devbox-custom')
+        )
+        $repo = $null
+        foreach ($c in $candidates) {
+          if ($c -and (Test-Path (Join-Path $c 'scripts\windows\setup-wsl.ps1'))) {
+            $repo = $c
+            break
+          }
+        }
+        if (-not $repo) {
+          $env:Path = [System.Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path', 'User')
+          $parent = Split-Path -Parent $defaultClone
+          New-Item -ItemType Directory -Path $parent -Force | Out-Null
+          git clone $repoUrl $defaultClone
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to clone devbox-custom repository.' }
+          $repo = $defaultClone
+        }
+        & (Join-Path $repo 'scripts\windows\setup-wsl.ps1') -RepoRoot $repo -Distro 'Ubuntu-26.04' -GitName 'Quintin de Kok' -GitEmail 'quintindekok@microsoft.com'

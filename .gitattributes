@@ -1,0 +1,15 @@
+# Keep Unix line endings everywhere so WSL scripts never get CRLF on Windows checkouts.
+* text=auto eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.lua text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.json text eol=lf
+*.toml text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+*.ps1 text eol=lf
+config/zshrc text eol=lf
+config/wslconfig text eol=lf
+config/opencode/wrappers/* text eol=lf

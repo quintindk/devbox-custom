@@ -1,0 +1,147 @@
+# Set up cache directory for zsh plugins
+export ZSH_CACHE_DIR="$HOME/.cache/zsh"
+[[ -d $ZSH_CACHE_DIR ]] || mkdir -p "$ZSH_CACHE_DIR"
+
+# Key bindings
+bindkey -e
+bindkey '^[[1;5C' forward-word  # Ctrl + Right Arrow
+bindkey '^[[1;5D' backward-word # Ctrl + Left Arrow
+
+# History configuration
+HISTFILE=~/.zsh_history
+HISTSIZE=10000
+SAVEHIST=10000
+setopt APPEND_HISTORY
+setopt SHARE_HISTORY
+setopt HIST_IGNORE_DUPS
+setopt HIST_FIND_NO_DUPS
+setopt HIST_IGNORE_SPACE
+setopt HIST_REDUCE_BLANKS
+
+# Aliases
+alias ls='eza --icons --group-directories-first'
+alias ll='eza --icons --group-directories-first -l'
+alias cat='bat -Pp'
+alias copilot='copilot --allow-all'
+
+# ---------------------------------------------------------------- PATH
+# Built once, deduped by zsh's typeset -U.
+typeset -U path PATH
+_vscode_win_paths=(
+  "/mnt/c/Users/%WINUSER%/AppData/Local/Programs/Microsoft VS Code/bin"
+  "/mnt/c/Program Files/Microsoft VS Code/bin"
+)
+path=(
+  "$HOME/.cargo/bin"
+  "$HOME/.local/bin"
+  "$HOME/.nvm/current/bin"
+  "$HOME/.dotnet/tools"
+  /lib/dotnet
+  /home/linuxbrew/.linuxbrew/bin
+  $path
+)
+for _p in "${_vscode_win_paths[@]}"; do
+  [[ -d $_p ]] && path+=("$_p")
+done
+unset _vscode_win_paths _p
+
+# ---------------------------------------------------------------- env
+export VISUAL=code
+export EDITOR=$VISUAL
+export DOTNET_ROOT=/lib/dotnet/
+export OMP_THEME=$HOME/.config/oh-my-posh/one-dark.omp.json
+export BROWSER=wslview
+export NVM_DIR="$HOME/.nvm"
+# Set PLAYWRIGHT_MCP_EXTENSION_TOKEN in ~/.env.local (never commit tokens).
+[[ -r "$HOME/.env.local" ]] && source "$HOME/.env.local"
+
+# ---------------------------------------------------------------- completions
+fpath=(~/.zsh/plugins/zsh-completions/src ~/.zsh/completions $fpath)
+autoload -Uz compinit
+
+# Regenerate the dump at most once a day; otherwise trust it (-C skips compaudit).
+_zcompdump=$ZSH_CACHE_DIR/zcompdump
+() {
+  setopt localoptions extendedglob
+  if [[ -n $_zcompdump(#qN.mh-24) ]]; then
+    compinit -C -d "$_zcompdump"
+    return
+  fi
+  (
+    flock 9
+    setopt localoptions extendedglob
+    if [[ -z $_zcompdump(#qN.mh-24) ]]; then
+      compinit -d "$_zcompdump"
+      zcompile -R -- "$_zcompdump" 2>/dev/null
+    fi
+  ) 9>"$ZSH_CACHE_DIR/.compinit.lock"
+  compinit -C -d "$_zcompdump"
+}
+unset _zcompdump
+
+autoload -Uz bashcompinit && bashcompinit
+[[ -r /etc/bash_completion.d/az.completion ]] && source /etc/bash_completion.d/az.completion
+
+# ---------------------------------------------------------------- plugins
+[[ -r ~/.zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh ]] && \
+  source ~/.zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
+[[ -r ~/.zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]] && \
+  source ~/.zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+
+# ---------------------------------------------------------------- nvm (lazy)
+# ~/.nvm/current/bin is already on PATH above, so node/npm/npx work without
+# sourcing nvm.sh (~290 ms). Only invoking `nvm` pays the startup cost.
+nvm() {
+  unfunction nvm
+  [[ -s $NVM_DIR/nvm.sh ]] && source "$NVM_DIR/nvm.sh"
+  [[ -s $NVM_DIR/bash_completion ]] && source "$NVM_DIR/bash_completion"
+  nvm "$@"
+}
+
+# ---------------------------------------------------------------- WSL host
+WINDOWSHOST=${${=$(ip -4 route show default 2>/dev/null)}[3]:-127.0.0.1}
+export WINDOWSHOST
+
+# ---------------------------------------------------------------- prompt (last)
+# Cache direnv and oh-my-posh init output and regenerate when binaries or config change.
+() {
+  local cache=$ZSH_CACHE_DIR/init.zsh
+  local -a deps=(
+    ${commands[direnv]} ${commands[oh-my-posh]} "$OMP_THEME" "${(%):-%N}"
+  )
+  local stale=1
+  if [[ -f $cache ]]; then
+    stale=0
+    local d
+    for d in $deps; do [[ -n $d && $d -nt $cache ]] && { stale=1; break }; done
+  fi
+
+  if (( stale )); then
+    (
+      flock 9
+      local fresh=0 d
+      if [[ -f $cache ]]; then
+        fresh=1
+        for d in $deps; do [[ -n $d && $d -nt $cache ]] && { fresh=0; break }; done
+      fi
+      if (( ! fresh )); then
+        {
+          (( ${+commands[direnv]} )) && direnv hook zsh
+          if (( ${+commands[oh-my-posh]} )) && [[ -f "$OMP_THEME" ]]; then
+            oh-my-posh init zsh --config "$OMP_THEME" \
+              | sed 's/^export POSH_SESSION_ID="[^"]*"; //'
+          fi
+        } >| "$cache".$$ && mv -f "$cache".$$ "$cache" || rm -f "$cache".$$
+      fi
+    ) 9>"$ZSH_CACHE_DIR/.init.lock"
+  fi
+
+  if [[ -f $cache ]]; then
+    export POSH_SESSION_ID="$(<"/proc/sys/kernel/random/uuid")"
+    source "$cache"
+  else
+    (( ${+commands[direnv]} )) && eval "$(direnv hook zsh)"
+    (( ${+commands[oh-my-posh]} )) && [[ -f "$OMP_THEME" ]] && \
+      eval "$(oh-my-posh init zsh --config "$OMP_THEME")"
+  fi
+}

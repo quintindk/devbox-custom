@@ -1,0 +1,87 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "github-copilot/gpt-6.2-sol",
+  "autoupdate": "notify",
+  "experimental": {
+    "mcp_timeout": 300000
+  },
+  "mcp": {
+    "workiq": {
+      "command": [
+        "workiq",
+        "mcp"
+      ],
+      "enabled": true,
+      "type": "local",
+      "timeout": 300000
+    },
+    "cua-driver": {
+      "command": [
+        "{env:HOME}/.local/bin/cua-driver-mcp-proxy",
+        "mcp"
+      ],
+      "enabled": true,
+      "type": "local",
+      "timeout": 300000,
+      "environment": {
+        "CUA_DRIVER_RS_TELEMETRY_ENABLED": "0"
+      }
+    },
+    "playwright": {
+      "command": [
+        "{env:HOME}/.local/bin/playwright-mcp-win.sh"
+      ],
+      "enabled": true,
+      "type": "local",
+      "timeout": 300000,
+      "environment": {
+        "PLAYWRIGHT_MCP_EXTENSION_TOKEN": "{env:PLAYWRIGHT_MCP_EXTENSION_TOKEN}"
+      }
+    }
+  },
+  "permission": {
+    "skill": {
+      "*": "deny",
+      "spider-agent": "allow",
+      "grilling": "allow",
+      "drawio-diagram": "allow",
+      "repo-init": "allow"
+    },
+    "bash": "allow",
+    "glob": "allow",
+    "grep": "allow",
+    "read": {
+      "*": "allow",
+      "*.env": "deny",
+      "*.env.*": "deny"
+    }
+  },
+  "plugin": [
+    "discordance@^0.4.1",
+    "horology@^0.2.1"
+  ],
+  "agent": {
+    "explore": {
+      "permission": {
+        "read": "allow",
+        "glob": "allow",
+        "grep": "allow"
+      }
+    },
+    "scout": {
+      "permission": {
+        "read": "allow",
+        "glob": "allow",
+        "grep": "allow"
+      }
+    },
+    "general": {
+      "permission": {
+        "read": "allow",
+        "glob": "allow",
+        "grep": "allow",
+        "bash": "allow"
+      }
+    }
+  }
+}

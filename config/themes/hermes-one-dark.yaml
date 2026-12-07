@@ -1,0 +1,48 @@
+name: one-dark
+description: One Dark — Atom palette matching the desktop and terminal theme
+
+# Hermes CLI skin. Installed by theme.sh to ~/.hermes/skins/one-dark.yaml and
+# selected with `hermes config set display.skin one-dark`.
+#
+# Only colours are overridden; spinner faces and branding inherit from the
+# built-in `default` skin (see hermes_cli/skin_engine.py:_build_skin_config).
+#
+# Palette source: themes/one-dark.palette
+#   bg #282c34  alt-bg #21252b  selection #3e4451  fg #abb2bf  comment #5c6370
+#   red #e06c75  green #98c379  yellow #e5c07b  orange #d19a66
+#   blue #61afef  purple #c678dd  cyan #56b6c2
+colors:
+  banner_border: "#61afef"
+  banner_title: "#e5c07b"
+  banner_accent: "#c678dd"
+  banner_dim: "#5c6370"
+  banner_text: "#abb2bf"
+
+  ui_accent: "#61afef"
+  ui_label: "#56b6c2"
+  ui_ok: "#98c379"
+  ui_error: "#e06c75"
+  ui_warn: "#e5c07b"
+
+  prompt: "#abb2bf"
+  input_rule: "#3e4451"
+  response_border: "#61afef"
+
+  status_bar_bg: "#21252b"
+  status_bar_text: "#abb2bf"
+  status_bar_strong: "#61afef"
+  status_bar_dim: "#5c6370"
+  status_bar_good: "#98c379"
+  status_bar_warn: "#e5c07b"
+  status_bar_bad: "#d19a66"
+  status_bar_critical: "#e06c75"
+
+  session_label: "#56b6c2"
+  session_border: "#5c6370"
+
+  voice_status_bg: "#21252b"
+  selection_bg: "#3e4451"
+  completion_menu_bg: "#21252b"
+  completion_menu_current_bg: "#3e4451"
+  completion_menu_meta_bg: "#21252b"
+  completion_menu_meta_current_bg: "#3e4451"
