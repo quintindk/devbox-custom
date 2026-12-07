@@ -127,14 +127,14 @@ def resolve_driver():
 
     driver = os.environ.get("CUA_PROXY_DRIVER")
     if driver is None:
+        # Do NOT wrap %LOCALAPPDATA% in double quotes: WSL backslash-escapes quotes
+        # inside argv passed to cmd.exe, causing cmd.exe to echo literal \"...\"!
         local_appdata = subprocess.run(
-            [os.path.join(c_drive, "Windows/System32/cmd.exe"), "/d", "/c", 'echo "%LOCALAPPDATA%"'],
+            [os.path.join(c_drive, "Windows/System32/cmd.exe"), "/d", "/c", "echo %LOCALAPPDATA%"],
             cwd=c_drive,
             stdin=subprocess.DEVNULL,
             capture_output=True, text=True, check=True,
         ).stdout.strip()
-        if local_appdata.startswith('"') and local_appdata.endswith('"'):
-            local_appdata = local_appdata[1:-1]
         if not local_appdata or local_appdata == "%LOCALAPPDATA%":
             raise ValueError("Windows LOCALAPPDATA is empty or unresolved")
         root = subprocess.run(

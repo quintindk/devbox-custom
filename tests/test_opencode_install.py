@@ -89,6 +89,13 @@ class TestOpenCodeInstall(unittest.TestCase):
             self.assertTrue((cfg / "opencode.json").is_symlink())
             self.assertEqual(target.read_text(encoding="utf-8"), '{"model": "linked"}\n')
 
+    def test_cua_proxy_does_not_quote_cmd_echo(self):
+        proxy = REPO_ROOT / "Tasks" / "provision-wsl" / "files" / "opencode" / "wrappers" / "cua-driver-mcp-proxy"
+        text = proxy.read_text(encoding="utf-8")
+        self.assertIn('"echo %LOCALAPPDATA%"', text)
+        self.assertNotIn('echo "%LOCALAPPDATA%"', text)
+        self.assertIn("ensure_wsl_interop", text)
+
 
 if __name__ == "__main__":
     unittest.main()
