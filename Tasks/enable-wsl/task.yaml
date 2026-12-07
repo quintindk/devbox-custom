@@ -1,0 +1,28 @@
+$schema: "1.0"
+name: enable-wsl
+description: Enable WSL2 Windows optional features and export Windows Root/Intermediate CA certificates as PEM files for WSL import.
+author: Quintin de Kok
+keywords:
+  - wsl
+  - wsl2
+  - certificates
+  - windows
+command: '.\main.ps1 -CertExportDir "{{certExportDir}}"'
+timeout: 15
+rebootRequired: true
+parameters:
+  certExportDir:
+    type: string
+    default: 'C:\ProgramData\DevBoxCustom\certs'
+    required: false
+    description: Directory where exported PEM (.crt) Windows CA certificates are written.
+documentation:
+  notes: |
+    Run in system context (tasks). Enables Microsoft-Windows-Subsystem-Linux and VirtualMachinePlatform
+    with -NoRestart and exports non-self-signed intermediate and root CA certificates in PEM format so
+    provision-wsl can install them into Ubuntu's trust store.
+  examples:
+    - name: devbox-custom/enable-wsl
+      displayName: Enable WSL2 features and export Windows CA certificates
+      parameters:
+        certExportDir: 'C:\ProgramData\DevBoxCustom\certs'

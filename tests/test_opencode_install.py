@@ -8,7 +8,7 @@ import unittest
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-INSTALLER_PATH = REPO_ROOT / "config" / "opencode" / "install.py"
+INSTALLER_PATH = REPO_ROOT / "Tasks" / "provision-wsl" / "files" / "opencode" / "install.py"
 
 
 def load_installer():
@@ -46,7 +46,6 @@ class TestOpenCodeInstall(unittest.TestCase):
             self.assertTrue((bin_dir / "cua-driver-mcp-proxy").stat().st_mode & 0o111)
             self.assertTrue((bin_dir / "playwright-mcp-win.sh").stat().st_mode & 0o111)
 
-            # Mutate user config and confirm rerun preserves user customisations.
             oc["model"] = "custom/model"
             (cfg / "opencode.json").write_text(json.dumps(oc), encoding="utf-8")
             (cfg / "AGENTS.md").write_text("custom agents", encoding="utf-8")

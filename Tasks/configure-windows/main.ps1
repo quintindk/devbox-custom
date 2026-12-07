@@ -1,24 +1,43 @@
 <#
 .SYNOPSIS
-    User-context Windows configuration for Dev Box: Nerd Font, Windows Terminal, Oh My Posh,
-    PowerShell profiles, global npm coding CLIs, VS Code extensions and Ubuntu Insights opt-out.
+    Dev Box task: configures Windows user environment (MesloLGM Nerd Font, Windows Terminal One Dark,
+    Oh My Posh theme, PowerShell 5.1/7 profiles, global npm CLIs, VS Code extensions, Ubuntu opt-out).
 .DESCRIPTION
-    Idempotent and safe to rerun. Avoids symbolic link elevation requirements and writes UTF-8
-    JSON without a BOM so Windows Terminal parses settings cleanly on Windows PowerShell 5.1+.
+    Self-contained inside Tasks/configure-windows/ so it works both when downloaded individually by
+    Microsoft Dev Box from a custom catalog and when invoked directly from a local clone.
+    Compatible with Windows PowerShell 5.1 and PowerShell 7+.
 #>
 
 [CmdletBinding()]
 param(
-    [string]$RepoRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)),
-    [switch]$SkipExtensions,
-    [switch]$SkipNpmTools,
-    [switch]$Force
+    [string]$SkipExtensions = 'false',
+    [string]$SkipNpmTools = 'false',
+    [string]$Force = 'false'
 )
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
+$TaskFilesDir = Join-Path $PSScriptRoot 'files'
 $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+
+function ConvertTo-Bool {
+    param([string]$Value)
+    if ([string]::IsNullOrWhiteSpace($Value)) { return $false }
+    switch ($Value.Trim().ToLowerInvariant()) {
+        'true'  { return $true }
+        '1'     { return $true }
+        'yes'   { return $true }
+        'false' { return $false }
+        '0'     { return $false }
+        'no'    { return $false }
+        default { throw "Invalid boolean value: '$Value'" }
+    }
+}
+
+$DoSkipExtensions = ConvertTo-Bool $SkipExtensions
+$DoSkipNpmTools   = ConvertTo-Bool $SkipNpmTools
+$DoForce          = ConvertTo-Bool $Force
 
 function Write-Info { param([string]$Message) Write-Host "[INFO] $Message" -ForegroundColor Cyan }
 function Write-Ok   { param([string]$Message) Write-Host "[OK]   $Message" -ForegroundColor Green }
@@ -57,7 +76,7 @@ function Install-MesloNerdFont {
     $sentinel = Join-Path $fontsDir 'MesloLGMNerdFont-Regular.ttf'
     $regKey = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts'
 
-    if ((Test-Path $sentinel) -and (-not $Force)) {
+    if ((Test-Path $sentinel) -and (-not $DoForce)) {
         Write-Ok "$fontFace already installed"
         return $fontFace
     }
@@ -103,7 +122,7 @@ function Install-MesloNerdFont {
 }
 
 function Install-OhMyPoshTheme {
-    $src = Join-Path $RepoRoot 'config\one-dark.omp.json'
+    $src = Join-Path $TaskFilesDir 'one-dark.omp.json'
     if (-not (Test-Path $src)) {
         Write-Warn "Oh My Posh theme not found at $src"
         return
@@ -134,7 +153,6 @@ function Set-WindowsTerminalConfig {
     }
 
     if (-not $settingsPath) {
-        # Terminal has not been launched yet; pre-seed stable LocalState settings.json.
         $settingsPath = $candidates[0]
         $parent = Split-Path -Parent $settingsPath
         if (-not (Test-Path $parent)) {
@@ -210,7 +228,7 @@ function Set-WindowsTerminalConfig {
 }
 
 function Set-PowerShellProfiles {
-    $src = Join-Path $RepoRoot 'config\profile.ps1'
+    $src = Join-Path $TaskFilesDir 'profile.ps1'
     if (-not (Test-Path $src)) {
         Write-Warn "Source profile not found at $src"
         return
@@ -235,8 +253,8 @@ function Set-PowerShellProfiles {
                 Write-Ok "$($t.Label) profile already up to date"
                 continue
             }
-            if (-not $Force) {
-                Write-Warn "Existing $($t.Label) profile differs at $($t.Path); preserving (pass -Force to replace)"
+            if (-not $DoForce) {
+                Write-Warn "Existing $($t.Label) profile differs at $($t.Path); preserving (pass -Force true to replace)"
                 continue
             }
             Copy-Item -Path $t.Path -Destination ($t.Path + '.bak') -Force
@@ -249,8 +267,8 @@ function Set-PowerShellProfiles {
 }
 
 function Install-NpmCodingTools {
-    if ($SkipNpmTools) {
-        Write-Info 'Skipping npm coding tools (-SkipNpmTools)'
+    if ($DoSkipNpmTools) {
+        Write-Info 'Skipping npm coding tools (SkipNpmTools=true)'
         return
     }
     if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
@@ -259,7 +277,6 @@ function Install-NpmCodingTools {
     }
 
     Write-Info 'Installing global npm coding CLIs (@opencode/cli@2, @github/copilot)...'
-    # Remove legacy v1 opencode-ai only if installed so binary ownership does not clash.
     cmd.exe /c 'npm list -g --depth=0 opencode-ai >nul 2>&1'
     if ($LASTEXITCODE -eq 0) {
         cmd.exe /c 'npm uninstall -g opencode-ai'
@@ -275,8 +292,8 @@ function Install-NpmCodingTools {
 }
 
 function Install-VSCodeExtensions {
-    if ($SkipExtensions) {
-        Write-Info 'Skipping VS Code extensions (-SkipExtensions)'
+    if ($DoSkipExtensions) {
+        Write-Info 'Skipping VS Code extensions (SkipExtensions=true)'
         return
     }
     if (-not (Get-Command code -ErrorAction SilentlyContinue)) {
@@ -284,7 +301,7 @@ function Install-VSCodeExtensions {
         return
     }
 
-    $extFile = Join-Path $RepoRoot 'config\vscode-extensions.txt'
+    $extFile = Join-Path $TaskFilesDir 'vscode-extensions.txt'
     if (-not (Test-Path $extFile)) {
         Write-Warn "Extension list not found at $extFile"
         return
@@ -333,7 +350,7 @@ function Set-UbuntuInsightsOptOut {
     }
 }
 
-Write-Info "Configuring Windows environment from $RepoRoot"
+Write-Info "Configuring Windows environment from $PSScriptRoot"
 Update-SessionPath
 $fontFace = Install-MesloNerdFont
 Install-OhMyPoshTheme

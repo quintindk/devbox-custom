@@ -1,0 +1,151 @@
+# yaml-language-server: $schema=https://aka.ms/configuration-dsc-schema/0.2
+# System-context WinGet Configuration DSC for Microsoft Dev Box (x64).
+# Machine-wide installers and elevated OS settings only.
+# Apply standalone: winget configure -f .\.config\windows-system.dsc.yaml --accept-configuration-agreements
+
+properties:
+  configurationVersion: 0.2.0
+
+  assertions:
+    - resource: Microsoft.Windows.Developer/OsVersion
+      directives:
+        description: Verify Windows 11 minimum OS version
+        allowPrerelease: true
+      settings:
+        MinVersion: '10.0.22000'
+
+  resources:
+    - resource: Microsoft.Windows.Settings/WindowsSettings
+      id: developerMode
+      directives:
+        description: Enable Windows Developer Mode
+        allowPrerelease: true
+        securityContext: elevated
+      settings:
+        DeveloperMode: true
+
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: git
+      directives:
+        description: Install Git for Windows
+        securityContext: elevated
+      settings:
+        id: Git.Git
+        source: winget
+
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: githubCli
+      directives:
+        description: Install GitHub CLI
+        securityContext: elevated
+      settings:
+        id: GitHub.cli
+        source: winget
+
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: azureCli
+      directives:
+        description: Install Azure CLI
+        securityContext: elevated
+      settings:
+        id: Microsoft.AzureCLI
+        source: winget
+
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: azd
+      directives:
+        description: Install Azure Developer CLI (azd)
+        securityContext: elevated
+      settings:
+        id: Microsoft.Azd
+        source: winget
+
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: storageExplorer
+      directives:
+        description: Install Azure Storage Explorer
+        securityContext: elevated
+      settings:
+        id: Microsoft.Azure.StorageExplorer
+        source: winget
+
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: dockerDesktop
+      directives:
+        description: Install Docker Desktop
+        securityContext: elevated
+      settings:
+        id: Docker.DockerDesktop
+        source: winget
+
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: nodejsLts
+      directives:
+        description: Install Node.js LTS
+        securityContext: elevated
+      settings:
+        id: OpenJS.NodeJS.LTS
+        source: winget
+
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: dotnetSdk10
+      directives:
+        description: Install .NET 10 SDK
+        securityContext: elevated
+      settings:
+        id: Microsoft.DotNet.SDK.10
+        source: winget
+
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: pythonLauncher
+      directives:
+        description: Install Python Launcher
+        securityContext: elevated
+      settings:
+        id: Python.Launcher
+        source: winget
+
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: sevenZip
+      directives:
+        description: Install 7-Zip
+        securityContext: elevated
+      settings:
+        id: 7zip.7zip
+        source: winget
+
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: pandoc
+      directives:
+        description: Install Pandoc
+        securityContext: elevated
+      settings:
+        id: JohnMacFarlane.Pandoc
+        source: winget
+
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: gnuGrep
+      directives:
+        description: Install GnuWin32 Grep
+        securityContext: elevated
+      settings:
+        id: GnuWin32.Grep
+        source: winget
+
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: gnuMake
+      directives:
+        description: Install GnuWin32 Make
+        securityContext: elevated
+      settings:
+        id: GnuWin32.Make
+        source: winget
+
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: drawioDesktop
+      directives:
+        description: Install draw.io Desktop
+        securityContext: elevated
+      settings:
+        id: JGraph.Draw
+        source: winget

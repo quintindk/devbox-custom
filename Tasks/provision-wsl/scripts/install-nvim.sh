@@ -12,7 +12,8 @@ for arg in "$@"; do
 done
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+TASK_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+FILES_DIR="$TASK_ROOT/files"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
@@ -62,7 +63,7 @@ echo "[INFO] Installing Neovim configuration..."
 mkdir -p "$HOME/.config/nvim"
 INIT_DST="$HOME/.config/nvim/init.lua"
 if [[ ! -f "$INIT_DST" ]] || (( FORCE_INIT )); then
-  install -m 0644 "$REPO_ROOT/config/nvim-init.lua" "$INIT_DST"
+  install -m 0644 "$FILES_DIR/nvim-init.lua" "$INIT_DST"
   echo "[OK] Installed $INIT_DST"
 else
   echo "[INFO] Preserved existing $INIT_DST (pass --force to replace)"

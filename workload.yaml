@@ -1,9 +1,11 @@
 $schema: "1.0"
 name: quintin-devbox-windows-wsl
-description: Configure Windows core dev and cloud tooling, Terminal, PowerShell, VS Code and an unattended Ubuntu 26.04 WSL2 environment.
+description: Configure a Microsoft Dev Box using WinGet Configuration DSC (.config/*.dsc.yaml) and built-in tasks for Windows and unattended Ubuntu 26.04 WSL2.
 
-# System-context tasks (require Local Administrator on the Dev Box).
-# Only true machine-wide / MSI / admin installers belong here.
+# Built-in primitives only (~/winget + ~/powershell), so this file works on any Local Administrator
+# Dev Box without attaching a custom catalog to the Dev Center.
+# If you attach /Tasks as a Dev Center catalog, use devbox-catalog.yaml instead.
+
 tasks:
   - name: ~/powershell
     displayName: Enable WSL2 optional features and export Windows CA certificates
@@ -35,123 +37,19 @@ tasks:
         }
 
   - name: ~/winget
-    displayName: Install Git for Windows
+    displayName: Apply Windows machine WinGet DSC configuration
+    timeout: 2400
     parameters:
-      package: Git.Git
+      downloadUrl: https://raw.githubusercontent.com/quintindk/devbox-custom/main/.config/windows-system.dsc.yaml
+      configurationFile: C:\Users\Public\DevBoxCustom\windows-system.dsc.yaml
 
-  - name: ~/winget
-    displayName: Install GitHub CLI
-    parameters:
-      package: GitHub.cli
-
-  - name: ~/winget
-    displayName: Install Azure CLI
-    parameters:
-      package: Microsoft.AzureCLI
-
-  - name: ~/winget
-    displayName: Install Azure Developer CLI (azd)
-    parameters:
-      package: Microsoft.Azd
-
-  - name: ~/winget
-    displayName: Install Azure Storage Explorer
-    parameters:
-      package: Microsoft.Azure.StorageExplorer
-
-  - name: ~/winget
-    displayName: Install Docker Desktop
-    timeout: 1800
-    parameters:
-      package: Docker.DockerDesktop
-
-  - name: ~/winget
-    displayName: Install Node.js LTS
-    parameters:
-      package: OpenJS.NodeJS.LTS
-
-  - name: ~/winget
-    displayName: Install .NET 10 SDK
-    parameters:
-      package: Microsoft.DotNet.SDK.10
-
-  - name: ~/winget
-    displayName: Install Python Launcher
-    parameters:
-      package: Python.Launcher
-
-  - name: ~/winget
-    displayName: Install 7-Zip
-    parameters:
-      package: 7zip.7zip
-
-  - name: ~/winget
-    displayName: Install Pandoc
-    parameters:
-      package: JohnMacFarlane.Pandoc
-
-  - name: ~/winget
-    displayName: Install GnuWin32 Grep
-    parameters:
-      package: GnuWin32.Grep
-
-  - name: ~/winget
-    displayName: Install GnuWin32 Make
-    parameters:
-      package: GnuWin32.Make
-
-  - name: ~/winget
-    displayName: Install draw.io Desktop
-    parameters:
-      package: JGraph.Draw
-
-# User-context tasks (run as the signed-in user).
-# MSIX/AppX packages, user-scoped installers, portable WinGet shims and WSL distros belong here.
 userTasks:
   - name: ~/winget
-    displayName: Install PowerShell 7
+    displayName: Apply Windows user WinGet DSC configuration
+    timeout: 1800
     parameters:
-      package: Microsoft.PowerShell
-
-  - name: ~/winget
-    displayName: Install Windows Terminal
-    parameters:
-      package: Microsoft.WindowsTerminal
-
-  - name: ~/winget
-    displayName: Install Windows Subsystem for Linux
-    parameters:
-      package: Microsoft.WSL
-
-  - name: ~/winget
-    displayName: Install Oh My Posh
-    parameters:
-      package: JanDeDobbeleer.OhMyPosh
-
-  - name: ~/winget
-    displayName: Install Visual Studio Code
-    parameters:
-      package: Microsoft.VisualStudioCode
-
-  - name: ~/winget
-    displayName: Install Python 3.12
-    parameters:
-      package: Python.Python.3.12
-
-  - name: ~/winget
-    displayName: Install PowerToys
-    parameters:
-      package: Microsoft.PowerToys
-
-  - name: ~/winget
-    displayName: Install GitHub Copilot CLI
-    parameters:
-      package: GitHub.Copilot
-
-  - name: ~/winget
-    displayName: Install Sysinternals PsTools
-    parameters:
-      package: Microsoft.Sysinternals.PsTools
+      downloadUrl: https://raw.githubusercontent.com/quintindk/devbox-custom/main/.config/windows-user.dsc.yaml
+      configurationFile: C:\Users\Public\DevBoxCustom\windows-user.dsc.yaml
 
   - name: ~/powershell
     displayName: Configure Windows Terminal, Nerd Font, PowerShell profiles, npm CLIs and VS Code extensions
@@ -171,7 +69,7 @@ userTasks:
         )
         $repo = $null
         foreach ($c in $candidates) {
-          if ($c -and (Test-Path (Join-Path $c 'scripts\windows\configure-windows.ps1'))) {
+          if ($c -and (Test-Path (Join-Path $c 'Tasks\configure-windows\main.ps1'))) {
             $repo = $c
             break
           }
@@ -184,7 +82,7 @@ userTasks:
           if ($LASTEXITCODE -ne 0) { throw 'Failed to clone devbox-custom repository.' }
           $repo = $defaultClone
         }
-        & (Join-Path $repo 'scripts\windows\configure-windows.ps1') -RepoRoot $repo
+        & (Join-Path $repo 'Tasks\configure-windows\main.ps1')
 
   - name: ~/powershell
     displayName: Provision Ubuntu 26.04 WSL2 and full Linux development environment
@@ -204,7 +102,7 @@ userTasks:
         )
         $repo = $null
         foreach ($c in $candidates) {
-          if ($c -and (Test-Path (Join-Path $c 'scripts\windows\setup-wsl.ps1'))) {
+          if ($c -and (Test-Path (Join-Path $c 'Tasks\provision-wsl\main.ps1'))) {
             $repo = $c
             break
           }
@@ -217,4 +115,4 @@ userTasks:
           if ($LASTEXITCODE -ne 0) { throw 'Failed to clone devbox-custom repository.' }
           $repo = $defaultClone
         }
-        & (Join-Path $repo 'scripts\windows\setup-wsl.ps1') -RepoRoot $repo -Distro 'Ubuntu-26.04' -GitName 'Quintin de Kok' -GitEmail 'quintindekok@microsoft.com'
+        & (Join-Path $repo 'Tasks\provision-wsl\main.ps1') -Distro 'Ubuntu-26.04' -GitName 'Quintin de Kok' -GitEmail 'quintindekok@microsoft.com'

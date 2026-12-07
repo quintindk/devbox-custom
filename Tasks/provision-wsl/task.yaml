@@ -1,0 +1,60 @@
+$schema: "1.0"
+name: provision-wsl
+description: Install Ubuntu on WSL2 unattended, create the default Linux user, configure Git with Windows GCM, import Windows CA certificates and run Phase 1 and Phase 2 Linux provisioning.
+author: Quintin de Kok
+keywords:
+  - wsl
+  - wsl2
+  - ubuntu
+  - linux
+  - dotfiles
+command: '.\main.ps1 -Distro "{{distro}}" -InstanceName "{{instanceName}}" -Username "{{username}}" -GitName "{{gitName}}" -GitEmail "{{gitEmail}}" -CertSourceDir "{{certSourceDir}}" -ForceZshrc {{forceZshrc}}'
+timeout: 60
+rebootRequired: false
+parameters:
+  distro:
+    type: string
+    default: Ubuntu-26.04
+    required: false
+    description: WSL distribution name from wsl --list --online.
+  instanceName:
+    type: string
+    default: ""
+    required: false
+    description: Optional custom WSL instance name (defaults to distro).
+  username:
+    type: string
+    default: ""
+    required: false
+    description: Linux username to create (defaults to sanitised lowercase Windows username).
+  gitName:
+    type: string
+    default: ""
+    required: false
+    description: Global Git user.name inside WSL (falls back to Windows git config if blank).
+  gitEmail:
+    type: string
+    default: ""
+    required: false
+    description: Global Git user.email inside WSL (falls back to Windows git config if blank).
+  certSourceDir:
+    type: string
+    default: 'C:\ProgramData\DevBoxCustom\certs'
+    required: false
+    description: Folder containing PEM (.crt) Windows CA certificates exported by enable-wsl.
+  forceZshrc:
+    type: boolean
+    default: false
+    required: false
+    description: Overwrite an existing ~/.zshrc (with .bak backup) instead of preserving it.
+documentation:
+  notes: |
+    Run in user context (userTasks) because WSL distributions are per-user and cannot be registered
+    under LocalSystem. Self-contained inside Tasks/provision-wsl/ with all Linux scripts and configs.
+  examples:
+    - name: devbox-custom/provision-wsl
+      displayName: Provision Ubuntu 26.04 WSL2 development environment
+      parameters:
+        distro: Ubuntu-26.04
+        gitName: Quintin de Kok
+        gitEmail: quintindekok@microsoft.com

@@ -1,0 +1,41 @@
+$schema: "1.0"
+name: quintin-devbox-catalog
+description: Catalog-backed Microsoft Dev Box customisation calling Tasks/ from an attached Dev Center catalog named devbox-custom plus WinGet Configuration DSC.
+
+# Prerequisite: attach this repository's /Tasks folder to your Dev Center as a catalog named
+# 'devbox-custom' (Azure Portal -> Dev Center -> Catalogs -> Add).
+
+tasks:
+  - name: devbox-custom/enable-wsl
+    displayName: Enable WSL2 optional features and export Windows CA certificates
+    parameters:
+      certExportDir: C:\ProgramData\DevBoxCustom\certs
+
+  - name: ~/winget
+    displayName: Apply Windows machine WinGet DSC configuration
+    timeout: 2400
+    parameters:
+      downloadUrl: https://raw.githubusercontent.com/quintindk/devbox-custom/main/.config/windows-system.dsc.yaml
+      configurationFile: C:\Users\Public\DevBoxCustom\windows-system.dsc.yaml
+
+userTasks:
+  - name: ~/winget
+    displayName: Apply Windows user WinGet DSC configuration
+    timeout: 1800
+    parameters:
+      downloadUrl: https://raw.githubusercontent.com/quintindk/devbox-custom/main/.config/windows-user.dsc.yaml
+      configurationFile: C:\Users\Public\DevBoxCustom\windows-user.dsc.yaml
+
+  - name: devbox-custom/configure-windows
+    displayName: Configure Windows Terminal, Nerd Font, PowerShell profiles, npm CLIs and VS Code extensions
+    parameters:
+      skipExtensions: false
+      skipNpmTools: false
+      force: false
+
+  - name: devbox-custom/provision-wsl
+    displayName: Provision Ubuntu 26.04 WSL2 and full Linux development environment
+    parameters:
+      distro: Ubuntu-26.04
+      gitName: Quintin de Kok
+      gitEmail: quintindekok@microsoft.com

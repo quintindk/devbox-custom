@@ -26,7 +26,8 @@ trap 'log_error "phase-2.sh failed at line $LINENO"' ERR
 export DEBIAN_FRONTEND=noninteractive
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+TASK_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+FILES_DIR="$TASK_ROOT/files"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
@@ -62,7 +63,7 @@ esac
 log_section "WSL2 Phase 2: Runtimes, CLIs and Developer Tooling"
 log_info "User:         $USERNAME ($USER_HOME)"
 log_info "Architecture: $DEB_ARCH"
-log_info "Repo root:    $REPO_ROOT"
+log_info "Task root:    $TASK_ROOT"
 
 # 1. Enable systemd linger (allows user services to stay up)
 if command -v loginctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
@@ -287,7 +288,7 @@ log_success "Rust $(rustc --version) ready"
 
 # 12. OpenCode safe restore (non-destructive)
 log_section "Restoring OpenCode Configuration"
-python3 "$REPO_ROOT/config/opencode/install.py" \
+python3 "$FILES_DIR/opencode/install.py" \
   --config-dir "$USER_HOME/.config/opencode" \
   --bin-dir "$USER_HOME/.local/bin"
 log_success "OpenCode configuration restored"
@@ -328,7 +329,7 @@ log_success "herdr installed and themed"
 if command -v hermes >/dev/null 2>&1; then
   HERMES_ROOT="$USER_HOME/.hermes"
   mkdir -p "$HERMES_ROOT/skins"
-  install -m 0644 "$REPO_ROOT/config/themes/hermes-one-dark.yaml" "$HERMES_ROOT/skins/one-dark.yaml"
+  install -m 0644 "$FILES_DIR/themes/hermes-one-dark.yaml" "$HERMES_ROOT/skins/one-dark.yaml"
   HERMES_HOME="$HERMES_ROOT" hermes config set display.skin one-dark >/dev/null \
     || log_warn "Could not set Hermes display.skin"
 fi

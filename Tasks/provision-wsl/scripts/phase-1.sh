@@ -35,7 +35,8 @@ for arg in "$@"; do
 done
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+TASK_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+FILES_DIR="$TASK_ROOT/files"
 
 USERNAME="${POSITIONAL[0]:-$USER}"
 HOSTNAME_TARGET="${POSITIONAL[1]:-$(hostname)}"
@@ -47,7 +48,7 @@ log_section "WSL2 Phase 1: Base System, Homebrew and Zsh"
 log_info "Linux user:   $USERNAME ($USER_HOME)"
 log_info "Windows user: $WIN_USER"
 log_info "Hostname:     $HOSTNAME_TARGET"
-log_info "Repo root:    $REPO_ROOT"
+log_info "Task root:    $TASK_ROOT"
 
 # 1. Passwordless sudo drop-in (idempotent and validated via visudo)
 log_section "Configuring Passwordless Sudo"
@@ -65,7 +66,7 @@ fi
 
 # 2. Import exported Windows CA certificates (supports PEM .crt and DER/PEM .cer)
 log_section "Importing Windows CA Certificates"
-CERT_DIR="$REPO_ROOT/.certs"
+CERT_DIR="$TASK_ROOT/.certs"
 if [[ -d "$CERT_DIR" ]] && compgen -G "$CERT_DIR/*" >/dev/null; then
   sudo mkdir -p /usr/local/share/ca-certificates/win
   imported=0
@@ -193,7 +194,7 @@ log_success "Zsh plugins ready"
 # 8. Oh My Posh theme
 log_section "Configuring Oh My Posh Theme"
 mkdir -p "$USER_HOME/.config/oh-my-posh"
-install -m 0644 "$REPO_ROOT/config/one-dark.omp.json" "$USER_HOME/.config/oh-my-posh/one-dark.omp.json"
+install -m 0644 "$FILES_DIR/one-dark.omp.json" "$USER_HOME/.config/oh-my-posh/one-dark.omp.json"
 log_success "Oh My Posh theme installed"
 
 # 9. .zshrc (preserve existing customisations unless --force)
@@ -205,7 +206,7 @@ if [[ ! -f "$ZSHRC_TARGET" ]] || (( FORCE_ZSHRC )); then
     cp "$ZSHRC_TARGET" "${ZSHRC_TARGET}.bak"
     log_info "Backed up existing .zshrc to ${ZSHRC_TARGET}.bak"
   fi
-  sed "s|%WINUSER%|${ESCAPED_WIN_USER}|g" "$REPO_ROOT/config/zshrc" > "$ZSHRC_TARGET"
+  sed "s|%WINUSER%|${ESCAPED_WIN_USER}|g" "$FILES_DIR/zshrc" > "$ZSHRC_TARGET"
   chmod 0644 "$ZSHRC_TARGET"
   log_success ".zshrc installed"
 else

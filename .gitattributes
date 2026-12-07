@@ -10,6 +10,6 @@
 *.md text eol=lf
 *.txt text eol=lf
 *.ps1 text eol=lf
-config/zshrc text eol=lf
-config/wslconfig text eol=lf
-config/opencode/wrappers/* text eol=lf
+Tasks/provision-wsl/files/zshrc text eol=lf
+Tasks/provision-wsl/files/wslconfig text eol=lf
+Tasks/provision-wsl/files/opencode/wrappers/* text eol=lf

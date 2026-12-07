@@ -2,111 +2,86 @@
 
 Configuration-as-code customisation for a Microsoft Dev Box covering Windows and an unattended Ubuntu 26.04 WSL2 environment.
 
-Built for Microsoft Dev Box **user customisations** (`workload.yaml`) and local application via the Dev Box CLI or VS Code Dev Box extension on a Local Administrator Dev Box. Every script is idempotent and safe to rerun.
+Structured around the Microsoft Dev Box configuration-as-code model:
+
+- **WinGet Configuration DSC (`.config/*.dsc.yaml`)** for declarative Windows packages and Developer Mode
+- **Dev Center Custom Task Catalog (`Tasks/<task>/task.yaml`)** matching `microsoft/devcenter-catalog/Tasks`
+- **Root `workload.yaml`** using built-in `~/winget` and `~/powershell` primitives so it runs without Dev Center admin access
+- **Companion `devbox-catalog.yaml`** invoking the `Tasks/` catalog directly with zero inline PowerShell once `/Tasks` is attached to a Dev Center
+
+Every script and DSC unit is idempotent and safe to rerun.
 
 ## Layout
 
 | Path | Role |
 | --- | --- |
-| `workload.yaml` | Root Microsoft Dev Box user customisation manifest (`tasks` + `userTasks` using built-in `~/winget` and `~/powershell` primitives). |
-| `scripts/windows/enable-wsl-features.ps1` | Standalone equivalent of the elevated WSL feature + PEM CA certificate export task. |
-| `scripts/windows/configure-windows.ps1` | User-context Windows setup: MesloLGM Nerd Font, Windows Terminal One Dark, Oh My Posh theme, PowerShell 5.1/7 profiles, global npm CLIs, VS Code extensions, Ubuntu Insights opt-out. |
-| `scripts/windows/setup-wsl.ps1` | User-context unattended WSL2 orchestrator: `.wslconfig`, Ubuntu 26.04 install, non-interactive Linux user + sudoers + `/etc/wsl.conf`, sparse VHD, Git + Windows GCM, PEM CA cert staging, Phase 1 + restart + Phase 2. |
-| `scripts/wsl/phase-1.sh` | Linux Phase 1: passwordless sudo drop-in, Windows CA cert import (`.crt`/`.cer`), `/etc/wsl.conf`, IPv4 preference, base apt packages, Homebrew + core CLIs, Zsh plugins, Oh My Posh theme, `.zshrc`, default shell. |
-| `scripts/wsl/phase-2.sh` | Linux Phase 2: `loginctl` linger, `wslu` + Microsoft apt repos, `.NET 10`, Python 3, document tooling, Azure CLI, draw.io Desktop, `kubectl` + `helm`, `nvm` + Node LTS (`~/.nvm/current`) + `yarn` + `@microsoft/workiq` + `@opencode/cli@2`, `gh`, `uv`, `spider-agent`, Rust toolchain + cargo helpers, `graphifyy`, OpenCode non-destructive restore, `herdr` + One Dark theme, PowerShell 7, Neovim. |
-| `scripts/wsl/install-nvim.sh` | Standalone Neovim + `tree-sitter` CLI + `lazy.nvim` installer (`x86_64` and `arm64`). |
-| `config/` | Shared prompt theme, PowerShell profile, `.wslconfig`, curated VS Code extensions, `.zshrc`, Neovim `init.lua`, Hermes skin, and lightweight OpenCode restore bundle. |
-| `tests/` | Offline validation suite for `workload.yaml`, PowerShell AST, Bash syntax, and OpenCode restore behaviour. |
-
-## What Gets Installed
-
-### Windows (System Context — `tasks`)
-
-- WSL2 Windows optional features (`Microsoft-Windows-Subsystem-Linux`, `VirtualMachinePlatform`) and PEM export of Windows Root + Intermediate CAs to `C:\ProgramData\DevBoxCustom\certs`
-- WinGet (machine-wide): `Git.Git`, `GitHub.cli`, `Microsoft.AzureCLI`, `Microsoft.Azd`, `Microsoft.Azure.StorageExplorer`, `Docker.DockerDesktop`, `OpenJS.NodeJS.LTS`, `Microsoft.DotNet.SDK.10`, `Python.Launcher`, `7zip.7zip`, `JohnMacFarlane.Pandoc`, `GnuWin32.Grep`, `GnuWin32.Make`, `JGraph.Draw`
-
-### Windows (User Context — `userTasks`)
-
-- WinGet (MSIX / user-scoped / portable shims): `Microsoft.PowerShell`, `Microsoft.WindowsTerminal`, `Microsoft.WSL`, `JanDeDobbeleer.OhMyPosh`, `Microsoft.VisualStudioCode`, `Python.Python.3.12`, `Microsoft.PowerToys`, `GitHub.Copilot`, `Microsoft.Sysinternals.PsTools`
-- MesloLGM Nerd Font (`MesloLGM Nerd Font`)
-- Windows Terminal One Dark colour scheme (`#0A0A0A` background) and default font
-- Oh My Posh theme at `%USERPROFILE%\.config\oh-my-posh\one-dark.omp.json` and PowerShell 5.1 / 7 profiles
-- Global npm tools: `@opencode/cli@2`, `@github/copilot` (removes legacy `opencode-ai` if present)
-- Curated VS Code extensions from `config/vscode-extensions.txt` (including `DevCenter.ms-devbox` and Remote WSL / Containers / SSH)
-
-### WSL2 (`Ubuntu-26.04`)
-
-- Unattended distro creation (`wsl --install Ubuntu-26.04 --no-launch --web-download`) with no OOBE username or Canonical telemetry prompts
-- Windows CA certificates imported as PEM `.crt` into `/usr/local/share/ca-certificates/win/`
-- Homebrew CLIs: `go`, `k9s`, `kind`, `go-task`, `yq`, `expat`, `oh-my-posh`, `codeburn`, `zlib`, `eza`, `bat`, `direnv`, `ripgrep`, `sops`, `age`, `azure-dev`, `cloudflared` (CLI only)
-- Runtimes & tools: `.NET SDK 10.0`, Python 3 + `uv`, Node.js LTS via `nvm` (linked at `~/.nvm/current`), Rust (`rustup`, `rustfmt`, `clippy`, `rust-analyzer`, `cargo-binstall`, `cargo-edit`, `cargo-watch`, `cargo-nextest`, `cargo-audit`), PowerShell 7, Neovim + `tree-sitter`
-- Cloud & K8s: Azure CLI, `gh`, `kubectl`, `helm`, `draw.io` Desktop, `pandoc`, `poppler-utils`, `tesseract-ocr`, LibreOffice Impress/Writer
-- AI & agent stack: `@opencode/cli@2`, `@microsoft/workiq`, `spider-agent`, `graphifyy`, `herdr` (One Dark theme + OpenCode integration), plus non-destructive OpenCode config/agents/skills/wrappers restore
+| `workload.yaml` | Default Dev Box user customisation (built-in `~/winget` DSC + `~/powershell`). Works for Dev Portal repo/upload and local `devbox customizations apply-tasks`. |
+| `devbox-catalog.yaml` | Catalog-backed Dev Box customisation calling `devbox-custom/enable-wsl`, `devbox-custom/configure-windows` and `devbox-custom/provision-wsl`. |
+| `.config/windows-system.dsc.yaml` | System-context WinGet DSC: OS assertion (`10.0.22000`), Developer Mode, and 14 machine-wide `WinGetPackage` resources. |
+| `.config/windows-user.dsc.yaml` | User-context WinGet DSC: OS assertion and 9 MSIX, per-user and portable-shim `WinGetPackage` resources. |
+| `Tasks/enable-wsl/` | Custom task (`task.yaml` + `main.ps1`, `rebootRequired: true`): enables WSL2 optional features and exports Windows Root/Intermediate CAs as PEM `.crt` files. |
+| `Tasks/configure-windows/` | Self-contained custom task (`task.yaml` + `main.ps1` + `files/`): MesloLGM Nerd Font, Windows Terminal One Dark, Oh My Posh theme, PowerShell 5.1/7 profiles, global `@opencode/cli@2` + `@github/copilot`, curated VS Code extensions, Ubuntu Insights opt-out. |
+| `Tasks/provision-wsl/` | Self-contained custom task (`task.yaml` + `main.ps1` + `scripts/` + `files/`): `.wslconfig`, unattended Ubuntu 26.04 install, Linux user + `/etc/sudoers.d/<user>` + `/etc/wsl.conf`, sparse VHD, Git + Windows GCM, PEM cert import, Phase 1 + restart + Phase 2 (Homebrew, Zsh, `.NET 10`, Python 3, Azure CLI, draw.io, `kubectl`/`helm`, `nvm` + Node LTS, Rust, `uv`, `spider-agent`, `graphifyy`, `herdr`, PowerShell 7, Neovim, OpenCode safe restore). |
+| `tests/` | Offline validation suite for `workload.yaml`, `devbox-catalog.yaml`, `Tasks/*/task.yaml`, `.config/*.dsc.yaml`, PowerShell 5.1/7 AST, ShellCheck and OpenCode restore. |
 
 ## Usage
 
-### 1. Apply on an existing Dev Box (CLI or VS Code)
+### 1. Apply on an existing Dev Box (built-in tasks — no Dev Center admin required)
 
-Clone this repo to `C:\Workspaces\devbox-custom` (or `%USERPROFILE%\devbox-custom`).
+Push this repository to GitHub (public, because it contains no secrets and `~/winget`'s `downloadUrl` fetches `.config/*.dsc.yaml` over raw HTTPS). Update the URLs in `workload.yaml` if hosted under a different org or branch.
 
-Check which tasks your Dev Center exposes:
-
-```powershell
-devbox customizations list-tasks
-```
-
-Run from an **elevated** terminal (or VS Code running as Administrator, required for system-context `tasks`):
+From an **elevated** PowerShell terminal (or VS Code running as Administrator with the [Microsoft Dev Box extension](https://marketplace.visualstudio.com/items?itemName=DevCenter.ms-devbox)):
 
 ```powershell
+git clone https://github.com/quintindk/devbox-custom.git C:\Workspaces\devbox-custom
 cd C:\Workspaces\devbox-custom
+devbox customizations list-tasks
 devbox customizations apply-tasks --filePath .\workload.yaml
 ```
 
-Alternatively, open the folder in VS Code (as Administrator) with the [Microsoft Dev Box extension](https://marketplace.visualstudio.com/items?itemName=DevCenter.ms-devbox) installed and run **Dev Box: Apply Customizations Tasks** from the Command Palette.
+### 2. Apply when creating a new Dev Box (Developer Portal)
 
-### 2. Apply when creating a new Dev Box in the Developer Portal
+1. Open the [Microsoft Dev Box Developer Portal](https://devportal.microsoft.com/) and select **New** -> **New dev box** -> **Apply customizations**.
+2. Choose **Choose a customization file from a repository** and paste this repository's clone URL (Dev Box reads root `workload.yaml`), or upload `workload.yaml` directly.
+3. Click **Validate**, then **Create**.
 
-1. Push this repository to GitHub (or Azure Repos). Update `$repoUrl` in `workload.yaml` if your remote URL differs from `https://github.com/quintindk/devbox-custom.git`.
-2. In the [Microsoft Dev Box Developer Portal](https://devportal.microsoft.com/), select **New** -> **New dev box** -> **Apply customizations**.
-3. Either:
-   - Select **Choose a customization file from a repository** and paste this repository's clone URL (Dev Box reads root `workload.yaml`), or
-   - Select **Add customizations from file** and upload `workload.yaml`.
-4. Click **Validate**, then **Create**.
+### 3. Attach `Tasks/` as a Dev Center Catalog (optional)
 
-> **Note:** If you host this repo privately, Dev Box cannot clone it during `userTasks` without GitHub authentication. Make `devbox-custom` public (it contains no secrets), or switch the clone step to `~/gitclone` with an Azure Key Vault PAT reference (`{{KV_SECRET_URI}}`).
+If you have Dev Center admin access:
 
-### 3. Run standalone scripts directly
+1. In Azure Portal -> your Dev Center -> **Environment configuration** -> **Catalogs** -> **Add**.
+2. Name the catalog `devbox-custom`, point it at this repository, branch `main`, folder path `/Tasks`.
+3. Upload or apply `devbox-catalog.yaml` (zero inline PowerShell, full parameter validation and `rebootRequired` metadata).
 
-If you only want to rerun one layer without the Dev Box agent:
+### 4. Run standalone without Dev Box Agent
 
 ```powershell
-# Elevated PowerShell (optional features + CA cert export)
-.\scripts\windows\enable-wsl-features.ps1
+# Elevated PowerShell: WSL features, CA certs and machine-wide WinGet DSC
+.\Tasks\enable-wsl\main.ps1
+winget configure -f .\.config\windows-system.dsc.yaml --accept-configuration-agreements
 
-# Normal user PowerShell (Windows Terminal, font, profiles, npm CLIs, VS Code extensions)
-.\scripts\windows\configure-windows.ps1
-
-# Normal user PowerShell (WSL2 distro + Phase 1 + Phase 2)
-.\scripts\windows\setup-wsl.ps1 -Distro Ubuntu-26.04 -GitName "Quintin de Kok" -GitEmail "quintindekok@microsoft.com"
+# Normal user PowerShell: user WinGet DSC, Windows config and unattended WSL2
+winget configure -f .\.config\windows-user.dsc.yaml --accept-configuration-agreements
+.\Tasks\configure-windows\main.ps1
+.\Tasks\provision-wsl\main.ps1 -Distro Ubuntu-26.04 -GitName "Quintin de Kok" -GitEmail "quintindekok@microsoft.com"
 ```
 
 ## WSL2 Reboot Caveat
 
-If the Dev Box base image does not already have `Microsoft-Windows-Subsystem-Linux` and `VirtualMachinePlatform` enabled, the first system task enables both with `-NoRestart`. `setup-wsl.ps1` detects a pending reboot and exits with an explicit message rather than leaving a broken install. Reboot the Dev Box once and rerun:
+If the Dev Box base image does not already have `Microsoft-Windows-Subsystem-Linux` and `VirtualMachinePlatform` enabled:
 
-```powershell
-.\scripts\windows\setup-wsl.ps1 -GitName "Quintin de Kok" -GitEmail "quintindekok@microsoft.com"
-```
+- With `devbox-catalog.yaml`, `enable-wsl` declares `rebootRequired: true`.
+- With `workload.yaml`, `Tasks/provision-wsl/main.ps1` detects a pending reboot and exits cleanly with an actionable message. Reboot once and rerun `.\Tasks\provision-wsl\main.ps1 -GitName "Quintin de Kok" -GitEmail "quintindekok@microsoft.com"`.
 
 ## Post-Provisioning Manual Steps
 
 Credentials and machine-local tokens are never stored in Git:
 
-- Authenticate CLIs in WSL: `az login`, `gh auth login`, `spider-agent login`
+- Authenticate CLIs inside WSL: `az login`, `gh auth login`, `spider-agent login`
 - Authenticate GitHub Copilot in OpenCode on first launch
-- If using the Playwright MCP Edge extension, export `PLAYWRIGHT_MCP_EXTENSION_TOKEN` in `~/.env.local` (sourced automatically by `~/.zshrc`)
-- If using the `cua-driver` MCP proxy, install `cua-driver.exe` at `%LOCALAPPDATA%\Programs\Cua\cua-driver\bin\cua-driver.exe` (or set `CUA_PROXY_DRIVER`)
-- The 28 MB `drawio-diagram` icon bundle from private `quintindk/settings` is deliberately omitted to keep this repo lean; copy `opencode/skills/drawio-diagram` into `~/.config/opencode/skills/` after authenticating `gh` if you need offline Microsoft SVG packs
+- Export `PLAYWRIGHT_MCP_EXTENSION_TOKEN` in `~/.env.local` if using Playwright MCP with Edge
+- Install `cua-driver.exe` at `%LOCALAPPDATA%\Programs\Cua\cua-driver\bin\cua-driver.exe` (or set `CUA_PROXY_DRIVER`) if using `cua-driver`
+- Copy `opencode/skills/drawio-diagram` from private `quintindk/settings` into `~/.config/opencode/skills/` if you need the 28 MB offline Microsoft SVG pack
 
 ## Troubleshooting
 
@@ -116,11 +91,11 @@ Dev Box customisation logs live at:
 C:\ProgramData\Microsoft\DevBoxAgent\Logs\customizations\<timestamp>\tasks\<task-name>\
 ```
 
-Check `stderr.log` in each task subfolder (empty means the task succeeded).
+Check `stderr.log` inside each task directory (empty means success).
 
 ## Local Checks
 
 ```bash
-shellcheck scripts/wsl/*.sh config/opencode/wrappers/playwright-mcp-win.sh
+shellcheck Tasks/provision-wsl/scripts/*.sh Tasks/provision-wsl/files/opencode/wrappers/playwright-mcp-win.sh
 python3 -m unittest discover -s tests -v
 ```

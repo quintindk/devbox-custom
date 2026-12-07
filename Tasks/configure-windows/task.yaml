@@ -1,0 +1,41 @@
+$schema: "1.0"
+name: configure-windows
+description: Install MesloLGM Nerd Font, configure Windows Terminal (One Dark), Oh My Posh, PowerShell 5.1/7 profiles, global npm CLIs, curated VS Code extensions and Ubuntu WSL telemetry opt-out.
+author: Quintin de Kok
+keywords:
+  - windows
+  - terminal
+  - powershell
+  - vscode
+  - fonts
+command: '.\main.ps1 -SkipExtensions {{skipExtensions}} -SkipNpmTools {{skipNpmTools}} -Force {{force}}'
+timeout: 30
+rebootRequired: false
+parameters:
+  skipExtensions:
+    type: boolean
+    default: false
+    required: false
+    description: Skip installing VS Code extensions listed in files/vscode-extensions.txt.
+  skipNpmTools:
+    type: boolean
+    default: false
+    required: false
+    description: Skip installing global npm CLIs (@opencode/cli@2 and @github/copilot).
+  force:
+    type: boolean
+    default: false
+    required: false
+    description: Replace differing existing PowerShell profiles (backing up the originals) and reinstall fonts.
+documentation:
+  notes: |
+    Run in user context (userTasks) after .config/windows-user.dsc.yaml installs Windows Terminal,
+    PowerShell 7, Oh My Posh and Visual Studio Code. Safe to rerun; existing differing PowerShell
+    profiles are preserved unless force is true.
+  examples:
+    - name: devbox-custom/configure-windows
+      displayName: Configure Windows Terminal, fonts, PowerShell profiles and VS Code extensions
+      parameters:
+        skipExtensions: false
+        skipNpmTools: false
+        force: false

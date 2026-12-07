@@ -1,29 +1,44 @@
 <#
 .SYNOPSIS
-    Unattended WSL2 + Ubuntu provisioning orchestrator for Microsoft Dev Box.
+    Dev Box task: unattended WSL2 + Ubuntu provisioning orchestrator.
 .DESCRIPTION
     Runs in user context (WSL distributions are per-user and cannot be registered under LocalSystem).
-    Installs Ubuntu-26.04 with --no-launch --web-download, bootstraps the default Linux user as root
-    without interactive prompts, configures Git + Windows GCM, stages PEM CA certificates, and runs
-    scripts/wsl/phase-1.sh followed by a clean restart and scripts/wsl/phase-2.sh.
+    Self-contained inside Tasks/provision-wsl/ so it works both as an attached Dev Center catalog task
+    and when invoked directly from a local repository clone.
 #>
 
 [CmdletBinding()]
 param(
-    [string]$RepoRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)),
     [string]$Distro = 'Ubuntu-26.04',
     [string]$InstanceName = '',
     [string]$Username = '',
     [string]$GitName = '',
     [string]$GitEmail = '',
     [string]$CertSourceDir = 'C:\ProgramData\DevBoxCustom\certs',
-    [switch]$ForceZshrc
+    [string]$ForceZshrc = 'false'
 )
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
+$TaskRoot = $PSScriptRoot
 $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+
+function ConvertTo-Bool {
+    param([string]$Value)
+    if ([string]::IsNullOrWhiteSpace($Value)) { return $false }
+    switch ($Value.Trim().ToLowerInvariant()) {
+        'true'  { return $true }
+        '1'     { return $true }
+        'yes'   { return $true }
+        'false' { return $false }
+        '0'     { return $false }
+        'no'    { return $false }
+        default { throw "Invalid boolean value: '$Value'" }
+    }
+}
+
+$DoForceZshrc = ConvertTo-Bool $ForceZshrc
 
 function Write-Info    { param([string]$Message) Write-Host "[INFO] $Message" -ForegroundColor Cyan }
 function Write-Ok      { param([string]$Message) Write-Host "[OK]   $Message" -ForegroundColor Green }
@@ -91,7 +106,7 @@ function Test-WslReady {
     }
     $statusOut = (& wsl.exe --status 2>&1 | Out-String) -replace "`0", ''
     if ($LASTEXITCODE -ne 0 -and $statusOut -match 'reboot|restart|0x80370102|VirtualMachinePlatform|optional component') {
-        throw "WSL2 optional features require a Windows reboot before installing Linux distributions. Reboot this Dev Box and rerun setup-wsl.ps1.`nDetails: $statusOut"
+        throw "WSL2 optional features require a Windows reboot before installing Linux distributions. Reboot this Dev Box and rerun Tasks\provision-wsl\main.ps1.`nDetails: $statusOut"
     }
 }
 
@@ -145,7 +160,7 @@ $hostnameTarget = ($InstanceName.ToLowerInvariant() -replace '[^a-z0-9-]', '-') 
 if ([string]::IsNullOrWhiteSpace($hostnameTarget)) { $hostnameTarget = 'wsl-devbox' }
 
 Write-Section 'WSL2 Unattended Setup'
-Write-Info "Repo root:     $RepoRoot"
+Write-Info "Task root:     $TaskRoot"
 Write-Info "Distro:        $Distro (instance: $InstanceName)"
 Write-Info "Linux user:    $Username"
 Write-Info "Windows user:  $env:USERNAME"
@@ -155,7 +170,7 @@ Test-WslReady
 
 # 1. Seed ~/.wslconfig only if absent
 $wslConfigDst = Join-Path $env:USERPROFILE '.wslconfig'
-$wslConfigSrc = Join-Path $RepoRoot 'config\wslconfig'
+$wslConfigSrc = Join-Path $TaskRoot 'files\wslconfig'
 if (-not (Test-Path $wslConfigDst) -and (Test-Path $wslConfigSrc)) {
     $wslCfgText = [System.IO.File]::ReadAllText($wslConfigSrc)
     [System.IO.File]::WriteAllText($wslConfigDst, $wslCfgText, $Utf8NoBom)
@@ -260,8 +275,8 @@ if ($gcmWin) {
 Assert-ExitCode 'Configure Git inside WSL'
 Write-Ok 'Git configured inside WSL'
 
-# 6. Sync scripts/wsl and config/ plus staged Windows CA certs into ~/devbox-custom
-Write-Section 'Syncing Provisioning Files into WSL'
+# 6. Sync task scripts/ and files/ plus staged Windows CA certs into ~/devbox-custom
+Write-Section 'Syncing Provisioning Payload into WSL'
 $tempCertDir = $null
 $effectiveCertDir = $CertSourceDir
 if (-not (Test-Path $effectiveCertDir) -or (@(Get-ChildItem -Path $effectiveCertDir -Filter '*.crt' -ErrorAction SilentlyContinue).Count -eq 0)) {
@@ -271,26 +286,26 @@ if (-not (Test-Path $effectiveCertDir) -or (@(Get-ChildItem -Path $effectiveCert
     $effectiveCertDir = $tempCertDir
 }
 
-$wslRepoPath = Escape-BashSingleQuote (Convert-ToWslPath $RepoRoot)
+$wslTaskPath = Escape-BashSingleQuote (Convert-ToWslPath $TaskRoot)
 $wslCertPath = Escape-BashSingleQuote (Convert-ToWslPath $effectiveCertDir)
 
 try {
     $syncCmd = @"
 set -euo pipefail
 rm -rf ~/devbox-custom
-mkdir -p ~/devbox-custom/scripts ~/devbox-custom/.certs
-cp -r '$wslRepoPath/scripts/wsl' ~/devbox-custom/scripts/wsl
-cp -r '$wslRepoPath/config' ~/devbox-custom/config
+mkdir -p ~/devbox-custom/.certs
+cp -r '$wslTaskPath/scripts' ~/devbox-custom/scripts
+cp -r '$wslTaskPath/files' ~/devbox-custom/files
 if [ -d '$wslCertPath' ]; then
   cp '$wslCertPath'/*.crt ~/devbox-custom/.certs/ 2>/dev/null || true
 fi
 find ~/devbox-custom -type f \( -name '*.sh' -o -name '*.py' -o -name '*.lua' -o -name '*.json' -o -name '*.yaml' -o -name '*.yml' -o -name '*.md' -o -name '*.txt' -o -name 'zshrc' -o -name 'cua-driver-mcp-proxy' \) -exec sed -i 's/\r$//' {} +
-chmod +x ~/devbox-custom/scripts/wsl/*.sh ~/devbox-custom/config/opencode/install.py ~/devbox-custom/config/opencode/wrappers/*
+chmod +x ~/devbox-custom/scripts/*.sh ~/devbox-custom/files/opencode/install.py ~/devbox-custom/files/opencode/wrappers/*
 "@
     $syncCmd = $syncCmd -replace "`r`n", "`n"
     & wsl.exe -d $InstanceName -u $Username -- bash -c $syncCmd
     Assert-ExitCode 'Sync files into WSL'
-    Write-Ok 'Provisioning files synced to ~/devbox-custom'
+    Write-Ok 'Provisioning payload synced to ~/devbox-custom'
 } finally {
     if ($tempCertDir -and (Test-Path $tempCertDir)) {
         Remove-Item -Path $tempCertDir -Recurse -Force -ErrorAction SilentlyContinue
@@ -300,8 +315,8 @@ chmod +x ~/devbox-custom/scripts/wsl/*.sh ~/devbox-custom/config/opencode/instal
 # 7. Run Phase 1 inside WSL
 Write-Section 'Running WSL Phase 1 (Base Packages, Homebrew, Zsh)'
 $escWinUser = Escape-BashSingleQuote $env:USERNAME
-$forceArg = if ($ForceZshrc) { '--force ' } else { '' }
-& wsl.exe -d $InstanceName -u $Username -- bash -c "cd ~/devbox-custom && ./scripts/wsl/phase-1.sh ${forceArg}'$escUser' '$escHost' '$escWinUser'"
+$forceArg = if ($DoForceZshrc) { '--force ' } else { '' }
+& wsl.exe -d $InstanceName -u $Username -- bash -c "cd ~/devbox-custom && ./scripts/phase-1.sh ${forceArg}'$escUser' '$escHost' '$escWinUser'"
 Assert-ExitCode 'WSL Phase 1 (phase-1.sh)'
 Write-Ok 'WSL Phase 1 complete'
 
@@ -314,7 +329,7 @@ Write-Ok "Restarted $InstanceName"
 
 # 9. Run Phase 2 inside WSL
 Write-Section 'Running WSL Phase 2 (Runtimes, Cloud CLIs, Rust, Neovim, OpenCode)'
-& wsl.exe -d $InstanceName -u $Username -- bash -c "cd ~/devbox-custom && ./scripts/wsl/phase-2.sh '$escUser'"
+& wsl.exe -d $InstanceName -u $Username -- bash -c "cd ~/devbox-custom && ./scripts/phase-2.sh '$escUser'"
 Assert-ExitCode 'WSL Phase 2 (phase-2.sh)'
 Write-Ok 'WSL Phase 2 complete'
 
