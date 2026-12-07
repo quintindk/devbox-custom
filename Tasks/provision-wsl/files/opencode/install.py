@@ -41,10 +41,10 @@ def install(config_dir, bin_dir):
         defaults = json.loads((SOURCE / name).read_text())
         if name == "opencode.json":
             for server, wrapper in (
-                ("cua-driver", "cua-driver-mcp-proxy"),
                 ("playwright", "playwright-mcp-win.sh"),
             ):
-                defaults["mcp"][server]["command"][0] = str(bin_dir / wrapper)
+                if server in defaults.get("mcp", {}):
+                    defaults["mcp"][server]["command"][0] = str(bin_dir / wrapper)
         current = json.loads(destination.read_text()) if destination.exists() else {}
         if not isinstance(current, dict):
             raise ValueError(f"Expected a JSON object: {destination}")

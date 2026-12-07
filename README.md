@@ -82,7 +82,6 @@ Credentials and machine-local tokens are never stored in Git:
 - Register your Cloudflare Tunnel if needed: `sudo cloudflared service install <token>`
 - Authenticate GitHub Copilot in OpenCode on first launch
 - Export `PLAYWRIGHT_MCP_EXTENSION_TOKEN` in `~/.env.local` if using Playwright MCP with Edge
-- Install `cua-driver.exe` at `%LOCALAPPDATA%\Programs\Cua\cua-driver\bin\cua-driver.exe` (or set `CUA_PROXY_DRIVER`) if using `cua-driver`
 - Copy `opencode/skills/drawio-diagram` from private `quintindk/settings` into `~/.config/opencode/skills/` if you need the 28 MB offline Microsoft SVG pack
 
 ## Troubleshooting

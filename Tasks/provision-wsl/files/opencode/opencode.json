@@ -15,18 +15,6 @@
       "type": "local",
       "timeout": 300000
     },
-    "cua-driver": {
-      "command": [
-        "{env:HOME}/.local/bin/cua-driver-mcp-proxy",
-        "mcp"
-      ],
-      "enabled": true,
-      "type": "local",
-      "timeout": 300000,
-      "environment": {
-        "CUA_DRIVER_RS_TELEMETRY_ENABLED": "0"
-      }
-    },
     "playwright": {
       "command": [
         "{env:HOME}/.local/bin/playwright-mcp-win.sh"
@@ -56,10 +44,6 @@
       "*.env.*": "deny"
     }
   },
-  "plugin": [
-    "discordance@^0.4.1",
-    "horology@^0.2.1"
-  ],
   "agent": {
     "explore": {
       "permission": {
